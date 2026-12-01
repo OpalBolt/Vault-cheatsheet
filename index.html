@@ -127,7 +127,7 @@
   .step[aria-pressed="true"] { border-color: var(--accent); }
   .flow-detail { margin-top: 1rem; }
   .policy-box { margin-top: 1.2rem; transition: opacity .2s; }
-  .policy-box.is-dimmed { opacity: .55; }
+  .policy-box.is-dimmed { border-style: dashed; }
   @media (max-width: 800px) { .flow li:not(:last-child)::after { content: none; } }
 
   /* View 4: static vs dynamic */
@@ -257,7 +257,7 @@ vault secrets enable -path=team-b kv-v2</code></pre>
 
     <div class="card policy-box" id="flow-policy-card">
       <h2>A small policy</h2>
-      <div id="flow-policy" aria-live="polite"></div>
+      <div id="flow-policy"></div>
     </div>
   </section>
 
@@ -888,6 +888,23 @@ document.getElementById("roles").replaceChildren(
 
 /* ---------- View 3: identity-to-access flow (data-driven) ---------- */
 
+// The app-read policy, as in the Concepts tab (View 5).
+const APP_READ_HCL = `path "secret/data/app" {
+  capabilities = ["read"]
+}
+path "secret/data/app/*" {
+  capabilities = ["read"]
+}
+path "secret/metadata/" {
+  capabilities = ["list"]
+}
+path "secret/metadata/app" {
+  capabilities = ["read", "list"]
+}
+path "secret/metadata/app/*" {
+  capabilities = ["read", "list"]
+}`;
+
 const FLOW = [
   {
     name: "Caller",
@@ -899,7 +916,7 @@ const FLOW = [
   {
     name: "Auth method (login)",
     what: "The auth method checks the credentials and, if they are valid, issues a token. It is mounted under auth/<method>/.",
-    example: "vault write auth/approle/login role_id=<role-id> secret_id=<secret-id>\n\n# Output includes:\n# token        hvs.CAESI...\n# token_policies  [app]",
+    example: "vault write auth/approle/login role_id=<role-id> secret_id=<secret-id>\n\n# Output includes:\n# token        hvs.CAESI...\n# token_policies  [default app-read]",
     note: "Login is a write to an auth path. The response carries the token.",
     policy: { dim: true, note: "No policy applies yet: no token exists until the login succeeds." }
   },
@@ -926,20 +943,20 @@ const FLOW = [
       parts: [
         "The token carries policies. Check them with vault token lookup. This token has default and app-read:",
         { code: 'vault token lookup\n# policies: ["default", "app-read"]' },
-        "The app-read policy lets the token read the KV v2 data path:",
-        { code: 'path "secret/data/app/*" {\n  capabilities = ["read"]\n}' }
+        "The app-read policy is the same file as in the Concepts tab. Its exact-path rule covers secret/data/app. Its /* rule covers only the children of that path, so both rules are needed:",
+        { code: APP_READ_HCL }
       ]
     }
   },
   {
     name: "Policies",
     what: "Named rules that list paths and capabilities. They are attached to the token, not to a secret. The example is on the policy panel below.",
-    example: "vault policy write app app-policy.hcl\nvault write auth/approle/role/app token_policies=app",
+    example: "vault policy write app-read app.hcl\nvault write auth/approle/role/web token_policies=app-read",
     note: "If you change a policy, tokens that already have it see the change on their next request.",
     policy: {
       parts: [
-        "Vault matches each request path against the rules of every policy on the token. The Concepts tab also gives app-read read and list on secret/metadata/app and secret/metadata/app/*, for vault kv metadata get.",
-        { code: 'path "secret/data/app/*" {\n  capabilities = ["read"]\n}' },
+        "Vault matches each request path against the rules of every policy on the token. This is the same app-read policy as in the Concepts tab:",
+        { code: APP_READ_HCL },
         "Policies attach to tokens, never to secrets. The token's policies are checked on every call."
       ]
     }
