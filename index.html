@@ -32,7 +32,7 @@
       --api: #f0b35c;
       --name: #6ee7a0;
     }
-    .node[aria-pressed="true"] { color: #0e1118; }
+    .node[aria-pressed="true"], .concept-btn[aria-pressed="true"] { color: #0e1118; }
   }
   * { box-sizing: border-box; }
   body {
@@ -136,6 +136,21 @@
   .compare h2 { margin-bottom: .2rem; }
   .lease-box { margin-top: 1rem; }
 
+  /* View 5: concepts */
+  .discover-box { margin-bottom: 1.2rem; }
+  .discover-box ul, .discover-box ol { padding-left: 1.2rem; margin: .3rem 0; }
+  .discover-box li { margin: .35rem 0; }
+  .concept-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+  .concept-btn {
+    width: 100%; font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--border);
+    border-radius: 8px; padding: .5rem .7rem; cursor: pointer; text-align: left;
+  }
+  .concept-btn:hover { border-color: var(--muted); }
+  .concept-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .concept-btn .concept-sub { display: block; font-size: .85rem; color: var(--muted); }
+  .concept-btn[aria-pressed="true"] .concept-sub { color: inherit; opacity: .9; }
+  #concept-detail h4:first-of-type { margin-top: .6rem; }
+
   footer { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; padding-bottom: 2rem; color: var(--muted); font-size: .9rem; }
 </style>
 </head>
@@ -152,6 +167,7 @@
     <button class="tab" role="tab" id="tab-mounts" aria-controls="view-mounts" aria-selected="false" tabindex="-1">2. Mount map</button>
     <button class="tab" role="tab" id="tab-flow" aria-controls="view-flow" aria-selected="false" tabindex="-1">3. Identity to access</button>
     <button class="tab" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">4. Static vs dynamic</button>
+    <button class="tab" role="tab" id="tab-concepts" aria-controls="view-concepts" aria-selected="false" tabindex="-1">5. Concepts &amp; discovery</button>
   </nav>
 </header>
 
@@ -306,6 +322,72 @@ password           A1b2-c3d4-e5f6</code></pre>
 vault lease revoke database/creds/app/2fK9Xq...          # end one user now
 vault lease revoke -prefix database/creds/app            # end all users from this role</code></pre>
       <p class="muted">Use the <code>lease_id</code> as the path for renew and revoke. Tokens have leases too: <code>vault token lookup</code> shows their TTL.</p>
+    </div>
+  </section>
+
+  <!-- View 5: Concepts & discovery -->
+  <section class="panel" role="tabpanel" id="view-concepts" aria-labelledby="tab-concepts" hidden>
+    <section class="card discover-box" aria-labelledby="discover-title">
+      <h2 id="discover-title">How to discover anything in Vault</h2>
+      <p>Most of the time the hard part is knowing where to look. These commands work on the dev server. Use them before you guess a path.</p>
+      <ul>
+        <li><code>vault path-help &lt;path&gt;</code> describes any path: what it does and which fields it takes. Try <code>vault path-help sys/</code>, <code>vault path-help auth/approle/</code> or <code>vault path-help database/</code>.</li>
+        <li><code>vault &lt;command&gt; -help</code> shows the flags and examples for one command, such as <code>vault write -help</code>.</li>
+        <li><code>vault list &lt;path&gt;</code> browses a tree one level at a time, such as <code>vault list auth/approle/role</code>.</li>
+        <li><code>vault read sys/mounts</code>, <code>vault secrets list</code> and <code>vault auth list</code> show what is mounted. <code>vault read sys/internal/ui/mounts</code> returns the same mount list the UI uses.</li>
+        <li>Add <code>-output-curl-string</code> to any command to see the HTTP request behind it, with the method and path. Example: <code>vault kv get -output-curl-string secret/app</code>.</li>
+        <li>The built-in UI at http://127.0.0.1:8200/ui has an API explorer and a browser CLI. Both use the same paths.</li>
+        <li><code>vault read sys/internal/specs/openapi</code> returns the OpenAPI spec: every path, in machine-readable form.</li>
+        <li>HTTP API reference: developer.hashicorp.com/vault/api-docs. Search it for the engine or method name.</li>
+      </ul>
+      <h4>Recipe for any task</h4>
+      <ol>
+        <li><strong>Find the mount:</strong> <code>vault secrets list</code> or <code>vault auth list</code>.</li>
+        <li><strong>List its paths:</strong> <code>vault path-help &lt;mount&gt;/</code>.</li>
+        <li><strong>Read the fields of one path:</strong> <code>vault path-help &lt;mount&gt;/&lt;path&gt;</code>.</li>
+        <li><strong>Run it and check the request:</strong> add <code>-output-curl-string</code> to see the real path, and <code>-output-policy</code> to print the policy rule that allows it.</li>
+      </ol>
+    </section>
+
+    <section class="card explainer" aria-labelledby="kv-title">
+      <h2 id="kv-title">KV v2 at a glance</h2>
+      <p>This tab uses KV v2 as its running example. The dev server mounts it at <code>secret/</code>. Each secret keeps versions. Each path below does one job.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Path</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>secret/data/&lt;name&gt;</code></td><td>Read and write the values. Each write makes a new version.</td></tr>
+            <tr><td><code>secret/metadata/&lt;name&gt;</code></td><td>List the versions and settings. Deleting here removes every version.</td></tr>
+            <tr><td><code>secret/delete/&lt;name&gt;</code></td><td>Soft delete: hides the chosen versions. Can be undone.</td></tr>
+            <tr><td><code>secret/undelete/&lt;name&gt;</code></td><td>Restores soft-deleted versions.</td></tr>
+            <tr><td><code>secret/destroy/&lt;name&gt;</code></td><td>Permanently removes the data for the chosen versions.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>CLI command and the API call it makes</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>CLI</th><th>API call</th></tr></thead>
+          <tbody>
+            <tr><td><code>vault kv put secret/app k=v</code></td><td><code>POST secret/data/app</code></td></tr>
+            <tr><td><code>vault kv get secret/app</code></td><td><code>GET secret/data/app</code></td></tr>
+            <tr><td><code>vault kv get -version=2 secret/app</code></td><td><code>GET secret/data/app?version=2</code></td></tr>
+            <tr><td><code>vault kv list secret/</code></td><td><code>LIST secret/metadata/</code></td></tr>
+            <tr><td><code>vault kv metadata get secret/app</code></td><td><code>GET secret/metadata/app</code></td></tr>
+            <tr><td><code>vault kv delete secret/app</code></td><td><code>POST secret/delete/app</code></td></tr>
+            <tr><td><code>vault kv undelete -versions=1 secret/app</code></td><td><code>POST secret/undelete/app</code></td></tr>
+            <tr><td><code>vault kv destroy -versions=1 secret/app</code></td><td><code>POST secret/destroy/app</code></td></tr>
+            <tr><td><code>vault kv metadata delete secret/app</code></td><td><code>DELETE secret/metadata/app</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The CLI adds <code>data/</code> or <code>metadata/</code> for you, so you never type it. Policies and raw API calls such as <code>curl</code> do not add it. Write <code>secret/data/app</code> in a policy, not <code>secret/app</code>.</p>
+    </section>
+
+    <p>Each concept has the same six sections. Pick one from the list. Use the arrow keys to move up and down the list.</p>
+    <div class="split">
+      <ul class="concept-list" id="concept-list" aria-label="Vault concepts"></ul>
+      <div class="card" id="concept-detail" aria-live="polite"></div>
     </div>
   </section>
 
@@ -882,6 +964,330 @@ FLOW.forEach((step, index) => {
   flowList.append(el("li", null, button));
 });
 
+/* ---------- View 5: concepts & discovery (data-driven) ---------- */
+
+// Every concept has these six sections, in this order.
+const CONCEPT_SECTIONS = [
+  ["what", "What it is"],
+  ["make", "How to make one"],
+  ["know", "How to know what to write"],
+  ["used", "Where it is used"],
+  ["discover", "How to discover what exists"],
+  ["gotcha", "Common gotcha"]
+];
+
+// A section is a list of blocks. A string is a paragraph; text in backticks becomes code.
+// { code } is a code block. { list } is a bulleted list.
+// Running example: KV v2 at secret/, secret "app", policy "app-read".
+const CONCEPTS = [
+  {
+    title: "Policy",
+    summary: "Rules that say what a token may do",
+    sections: {
+      what: [
+        "A policy is a named set of rules, written in HCL. Each rule names a path and lists capabilities: `create`, `read`, `update`, `delete`, `list`, `patch`, `sudo` or `deny`.",
+        "A path can end in `*` to match everything under a prefix. A `+` matches exactly one segment. For example, `secret/data/+/config` matches `secret/data/app/config`.",
+        "A policy does nothing by itself. It takes effect when a token carries it."
+      ],
+      make: [
+        "Our running example is `secret/app`. The policy `app-read` lets a token read the values and read the metadata. A `*` only covers children, so the example also lists the exact path:",
+        { code: `cat > app.hcl <<'EOF'
+path "secret/data/app" {
+  capabilities = ["read"]
+}
+path "secret/data/app/*" {
+  capabilities = ["read"]
+}
+path "secret/metadata/app" {
+  capabilities = ["read", "list"]
+}
+path "secret/metadata/app/*" {
+  capabilities = ["read", "list"]
+}
+EOF
+
+vault policy write app-read app.hcl` }
+      ],
+      know: [
+        "Write the path the request really uses, not the path you type. KV v2 adds `data/` to values and `metadata/` to metadata. Ask Vault for both forms:",
+        { code: `vault kv get -output-curl-string secret/app   # the HTTP request: GET /v1/secret/data/app
+vault kv get -output-policy secret/app            # prints the policy rule this read needs` },
+        { list: [
+          "Paths under `sys/` are the admin API. Write `sys/policies/acl/...` or `sys/mounts/...` for those, never a secret path.",
+          "Run `vault path-help secret/` to see the paths KV v2 offers."
+        ] }
+      ],
+      used: [
+        "Attached to tokens. A token gets policies from the login that made it. The example uses an AppRole role's `token_policies`. Userpass users and entities use `policies` instead:",
+        { code: `vault write auth/approle/role/web token_policies=app-read token_ttl=1h` },
+        "Stored at `sys/policies/acl/app-read`. The built-in `root` and `default` policies always exist."
+      ],
+      discover: [
+        { code: `vault policy list
+vault policy read app-read
+vault kv get -output-policy secret/app     # the rule a read of secret/app needs
+vault token lookup                         # policies on your token
+vault token capabilities secret/data/app   # what your token may do here` }
+      ],
+      gotcha: [
+        "A path with no matching rule is denied, and `deny` wins over every other rule. The most common miss is a KV v2 rule written as `secret/app/*`. Requests go to `secret/data/app`, so the rule must include `data/` (and `metadata/` for listing)."
+      ]
+    }
+  },
+  {
+    title: "Mount (secrets engine)",
+    summary: "The engine behind a path prefix",
+    sections: {
+      what: [
+        "A secrets engine stores or makes secrets. You attach it at a path, called the mount. Everything under that path belongs to the engine.",
+        "The running example is KV v2 at `secret/`. You choose the mount path. Two mounts of the same type are two separate stores."
+      ],
+      make: [
+        "Mount KV v2 at `secret/`:",
+        { code: `vault secrets enable -path=secret kv-v2` },
+        "The dev server already mounts `secret/`, so this command fails there. To practise on a new mount, use another path, such as `vault secrets enable -path=team-a kv-v2`."
+      ],
+      know: [
+        "The engine type is the last word in `vault secrets enable`. List the types this server supports:",
+        { code: `vault plugin list secret` },
+        "Ask a mount which paths it offers, and which fields each path takes:",
+        { code: `vault path-help secret/
+vault path-help secret/data/app` }
+      ],
+      used: [
+        "Every request under the mount goes to this engine. Policies name those paths: `secret/data/app` for values, `secret/metadata/app` for versions.",
+        "The mount is the first part of the path. KV v2's own words (`data`, `metadata`, `delete`) come next, then your name, `app`.",
+        "Apps and people reach it through the CLI or the HTTP API. Policies decide who may use it."
+      ],
+      discover: [
+        { code: `vault secrets list
+vault secrets list -detailed        # adds the accessor and options
+vault read sys/mounts               # the same data over the API
+vault kv metadata get secret/app    # versions and settings for one secret` }
+      ],
+      gotcha: [
+        "`vault secrets disable secret` deletes all data in the mount. Vault cannot undo this. A mount path can be used once, so enabling a second engine at the same path fails."
+      ]
+    }
+  },
+  {
+    title: "Auth method and role (AppRole)",
+    summary: "How an app logs in and gets a token",
+    sections: {
+      what: [
+        "An auth method is mounted under `auth/`. It checks who is calling and, if the check passes, returns a token.",
+        "A role is the setup for one kind of login. For AppRole, the role says which policies the token gets and how long it lives. It sits at `auth/approle/role/<name>`."
+      ],
+      make: [
+        "The running example gives the app the `app-read` policy from the first concept:",
+        { code: `vault auth enable approle
+vault write auth/approle/role/web token_policies=app-read token_ttl=1h
+vault read -field=role_id auth/approle/role/web/role-id
+vault write -f -field=secret_id auth/approle/role/web/secret-id
+vault write auth/approle/login role_id=<role_id> secret_id=<secret_id>` },
+        "The login call returns a token that carries `app-read`. Store the role ID with the app. Create one secret ID per deployment, and keep it private."
+      ],
+      know: [
+        "Ask the method and the role what they accept:",
+        { code: `vault path-help auth/approle/
+vault path-help auth/approle/role/web` },
+        "The parameters section lists the role fields, such as `token_policies`, `token_ttl` and `secret_id_ttl`."
+      ],
+      used: [
+        "Apps log in at `auth/approle/login`. They get a token that carries the role's `token_policies`. In the example that is `app-read`, so the app can read `secret/data/app`.",
+        "The path has three parts: the mount `auth/approle/`, then `role`, then your name, `web`.",
+        "`role` means something else on other mounts. The Mount map tab lists them."
+      ],
+      discover: [
+        { code: `vault auth list
+vault auth list -detailed        # adds the accessor
+vault list auth/approle/role
+vault read auth/approle/role/web` }
+      ],
+      gotcha: [
+        "People try to log in by writing to the role path. That only changes the role. Logging in is a write to `auth/approle/login`, and only that call returns a token."
+      ]
+    }
+  },
+  {
+    title: "Token",
+    summary: "The credential sent with every request",
+    sections: {
+      what: [
+        "A token is the credential a caller sends with each request. It carries policies, a TTL and a lease. Vault checks the policies against every path.",
+        "Service tokens (prefix `hvs.`) are the normal kind. They can renew, have child tokens and be revoked. Batch tokens (prefix `hvb.`) are light. They cannot be renewed or revoked one by one. The root token has every capability. Do not give it to apps."
+      ],
+      make: [
+        { code: `vault token create -policy=app-read -ttl=1h
+vault token create -type=batch -policy=app-read -ttl=1h
+vault token revoke <token>      # or: vault token revoke -self` },
+        "A token can only give child tokens policies it holds itself. Root is the exception."
+      ],
+      know: [
+        "Ask the token endpoint what it accepts. The `-policy` flag sets the `policies` field:",
+        { code: `vault path-help auth/token/create
+vault token create -policy=app-read -output-curl-string` },
+        "The parameters section lists fields such as `policies`, `ttl` and `no_parent`."
+      ],
+      used: [
+        "Send the token in the `X-Vault-Token` header, or set `VAULT_TOKEN`. The CLI reads `VAULT_TOKEN`.",
+        { code: `export VAULT_TOKEN=<token>
+vault kv get secret/app
+
+curl -H "X-Vault-Token: $VAULT_TOKEN" http://127.0.0.1:8200/v1/secret/data/app` },
+        "In the API, token calls sit under `auth/token/`, such as `auth/token/create` and `auth/token/lookup`."
+      ],
+      discover: [
+        { code: `vault token lookup                     # the token you are using
+vault token lookup <token>           # details for another token
+vault token lookup -accessor <accessor>
+vault list auth/token/accessors      # needs sudo` }
+      ],
+      gotcha: [
+        "Revoking a parent token revokes every child made from it, unless the child was created as an orphan. Batch tokens cannot be renewed or revoked on their own. They expire when their TTL ends."
+      ]
+    }
+  },
+  {
+    title: "Entity and alias",
+    summary: "One record per person or machine, with its logins",
+    sections: {
+      what: [
+        "An entity is Vault's single record for one person or machine. An alias links one login (one username in one auth method) to an entity. One entity can have several aliases, so one person can log in two ways and get the same policies.",
+        "Entities, aliases and groups live under `identity/`. It is built in, like `sys/`. A group collects entities and gives them policies together."
+      ],
+      make: [
+        "The running example gives alice `app-read`, so she can read `secret/data/app` after a userpass login:",
+        { code: `vault auth enable userpass
+vault write auth/userpass/users/alice password=change-me policies=app-read
+vault write identity/entity name=alice policies=app-read
+vault read -field=id identity/entity/name/alice     # the entity ID
+vault auth list -detailed                           # copy the userpass accessor
+vault write identity/entity-alias name=alice canonical_id=<entity_id> mount_accessor=<userpass_accessor>
+vault write identity/group name=devs policies=app-read member_entity_ids=<entity_id>` },
+        "Vault also creates an entity on the first login. Create one by hand only to add policies or link a second login."
+      ],
+      know: [
+        "Ask each identity path what it accepts:",
+        { code: `vault path-help identity/entity
+vault path-help identity/entity-alias` },
+        { list: [
+          "The alias `name` must match the login name the method uses. For userpass that is the username. For AppRole, Vault sets it to the role ID.",
+          "`mount_accessor` is the accessor of the auth method, not its path. Get it from `vault auth list -detailed`."
+        ] }
+      ],
+      used: [
+        "When a login matches an alias, Vault adds the entity's policies to the token, along with the policies on the login method.",
+        "Entities sit at `identity/entity/name/<name>` or `identity/entity/id/<id>`. Aliases sit at `identity/entity-alias/`. Groups sit at `identity/group/name/<name>`."
+      ],
+      discover: [
+        { code: `vault list identity/entity/name
+vault list identity/entity/id
+vault read identity/entity/name/alice
+vault list identity/entity-alias/id
+vault list identity/group/name` }
+      ],
+      gotcha: [
+        "If the alias name does not match the login name, the login does not link to your entity. Vault creates a second entity instead, and the policies on the first one do not apply to that login."
+      ]
+    }
+  },
+  {
+    title: "Dynamic secret and lease",
+    summary: "Secrets made on each read, and expired",
+    sections: {
+      what: [
+        "A dynamic secret is made when you read it, from a role. The database engine creates a new database user on each read, and nothing is stored.",
+        "Each dynamic secret has a lease, a time limit. When it ends, Vault revokes what it made. You can renew a renewable lease, or revoke one early.",
+        "A static KV secret, like `secret/app`, has no lease. Vault returns the same stored value each time."
+      ],
+      make: [
+        "This needs a database Vault can reach. The config user must be allowed to create roles.",
+        { code: `vault secrets enable database
+vault write database/config/app-db plugin_name=postgresql-database-plugin \\
+  connection_url="postgresql://{{username}}:{{password}}@db:5432/app" \\
+  allowed_roles=app username=vault-admin password=<admin-password>
+vault write database/roles/app db_name=app-db \\
+  creation_statements="CREATE ROLE {{name}} WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO {{name}};" \\
+  default_ttl=1h max_ttl=24h
+vault read database/creds/app` },
+        "The read returns `username`, `password`, `lease_id` and `lease_duration`."
+      ],
+      know: [
+        "Ask the engine which plugins it can use, and what each path takes:",
+        { code: `vault plugin list database
+vault path-help database/config/app-db
+vault path-help database/roles/app` },
+        "Use a name from the first list as `plugin_name`. The role fields, such as `db_name`, `creation_statements` and `default_ttl`, appear in the role's path help."
+      ],
+      used: [
+        "Apps read `database/creds/<role>`. The token's policy must allow `read` on that path:",
+        { code: `path "database/creds/app" {
+  capabilities = ["read"]
+}` },
+        "The paths sit side by side: `database/config/<name>` for the connection, `database/roles/<name>` for what each user may do, and `database/creds/<name>` for the users themselves."
+      ],
+      discover: [
+        { code: `vault list database/roles
+vault list sys/leases/lookup/database/creds/app   # leases made from this role
+vault lease lookup <lease_id>
+vault lease renew <lease_id>
+vault lease revoke <lease_id>
+vault lease revoke -prefix database/creds/app     # every user made from this role` }
+      ],
+      gotcha: [
+        "Every read makes a new database user. An app that reads on each request floods the database with users. Read once, use the credentials, then renew the lease or read again before it ends."
+      ]
+    }
+  }
+];
+
+function inline(text) {
+  return text.split("`").map((part, i) => (i % 2 ? el("code", null, part) : part));
+}
+
+function renderBlocks(blocks) {
+  return blocks.map((block) => {
+    if (typeof block === "string") return el("p", null, ...inline(block));
+    if (block.code) return codeBlock(block.code);
+    return el("ul", null, ...block.list.map((item) => el("li", null, ...inline(item))));
+  });
+}
+
+const conceptList = document.getElementById("concept-list");
+const conceptDetail = document.getElementById("concept-detail");
+const conceptButtons = [];
+
+function showConcept(index) {
+  const concept = CONCEPTS[index];
+  conceptButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+  conceptDetail.replaceChildren(
+    el("h2", null, concept.title),
+    ...CONCEPT_SECTIONS.flatMap(([key, heading]) => [
+      el("h4", null, heading),
+      ...renderBlocks(concept.sections[key])
+    ])
+  );
+}
+
+CONCEPTS.forEach((concept, index) => {
+  const button = el("button", { type: "button", class: "concept-btn", "aria-pressed": "false" },
+    el("span", null, concept.title),
+    el("span", { class: "concept-sub" }, concept.summary)
+  );
+  button.addEventListener("click", () => showConcept(index));
+  button.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + CONCEPTS.length) % CONCEPTS.length;
+    showConcept(next);
+    conceptButtons[next].focus();
+  });
+  conceptButtons.push(button);
+  conceptList.append(el("li", null, button));
+});
+
 /* ---------- init ---------- */
 
 assignPaths(TREE, "");
@@ -889,6 +1295,7 @@ document.getElementById("tree").append(renderTree(TREE));
 showNode(TREE[0], nodeButtons[0]);
 renderSplit();
 showFlowStep(0, flowButtons[0]);
+showConcept(0);
 </script>
 </body>
 </html>
