@@ -175,6 +175,14 @@
   .btn:hover { border-color: var(--muted); }
   .link-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .9rem; }
   .link-btn { font: .85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--accent); }
+  .text-link {
+    font: .95rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--accent);
+    background: none; border: none; padding: 0; cursor: pointer; text-align: left; text-decoration: underline;
+  }
+  .text-link:hover { text-decoration-thickness: 2px; }
+  .related-list { margin: .3rem 0; padding-left: 1.2rem; }
+  .related-list li { margin: .3rem 0; }
+  .back-btn { margin-bottom: .6rem; }
   .done-row { display: flex; align-items: center; gap: .5rem; margin-top: .9rem; font-weight: 600; }
   .done-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
   .recap-box { margin-top: 1rem; }
@@ -1136,8 +1144,526 @@ const NODE_EXAMPLES = {
   }
 };
 
+// find = how to learn valid names; findCmds = commands that list them; links = related paths and how they relate.
+const NODE_LINKS = {
+  "sys": {
+    "find": "The sys/ paths have no names of their own. Run the list commands to see the mounts, auth methods and policies that these paths manage.",
+    "findCmds": ["vault secrets list", "vault auth list", "vault policy list"],
+    "links": [
+      { "path": "sys/policies", "label": "Contains" },
+      { "path": "sys/mounts", "label": "Contains" },
+      { "path": "sys/leases", "label": "Contains" },
+      { "path": "sys/wrapping", "label": "Contains" }
+    ]
+  },
+  "sys/policies": {
+    "find": "Nobody calls this path directly. The policy names live one level down under acl/, so list those instead.",
+    "findCmds": ["vault policy list"],
+    "links": [
+      { "path": "sys/policies/acl", "label": "Contains" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/policies/acl": {
+    "find": "Policy names come from the policies you wrote with vault policy write. The default and root policies always exist.",
+    "findCmds": ["vault policy list"],
+    "links": [
+      { "path": "sys/policies/acl/<name>", "label": "Each name is one" },
+      { "path": "sys/policies", "label": "Part of" }
+    ]
+  },
+  "sys/policies/acl/<name>": {
+    "find": "The name is one policy you wrote, or default or root. List all policy names, then read the rules of one of them.",
+    "findCmds": ["vault policy list", "vault policy read default"],
+    "links": [
+      { "path": "sys/policies/acl", "label": "Names come from" },
+      { "path": "auth/token", "label": "Attached to tokens, which carry it" },
+      { "path": "auth/approle/role/<name>", "label": "Attached to an AppRole login as" }
+    ]
+  },
+  "sys/mounts": {
+    "find": "Mount paths are the paths you chose when you enabled each secrets engine. List them to see every path in use.",
+    "findCmds": ["vault secrets list"],
+    "links": [
+      { "path": "secret", "label": "Lists the mount at" },
+      { "path": "database", "label": "Lists the mount at" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/auth": {
+    "find": "Auth method paths are the paths you chose when you enabled each method. List them to see which logins exist.",
+    "findCmds": ["vault auth list"],
+    "links": [
+      { "path": "auth/approle", "label": "Lists the method at" },
+      { "path": "auth/userpass", "label": "Lists the method at" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/leases": {
+    "find": "Lease IDs come from the response of a dynamic secret read or a token login. List the lease prefixes to find the leases under them.",
+    "findCmds": ["vault list sys/leases/lookup/", "vault list sys/leases/lookup/database/creds/"],
+    "links": [
+      { "path": "database/creds/<name>", "label": "Leases come from" },
+      { "path": "auth/token", "label": "Tokens also have leases that" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/wrapping": {
+    "find": "This group has no names of its own. Its two actions, unwrap and lookup, take a wrapping token. The sender gets that token from a write that used -wrap-ttl.",
+    "findCmds": [],
+    "links": [
+      { "path": "sys/wrapping/unwrap", "label": "Contains" },
+      { "path": "sys/wrapping/lookup", "label": "Contains" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Wraps the response of" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/wrapping/unwrap": {
+    "find": "There is no list of wrapping tokens. The sender must give you the token that a write with -wrap-ttl returned.",
+    "findCmds": [],
+    "links": [
+      { "path": "sys/wrapping/lookup", "label": "Check the token first with" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Unwraps a response from" },
+      { "path": "sys/wrapping", "label": "Part of" }
+    ]
+  },
+  "sys/wrapping/lookup": {
+    "find": "There is no list of wrapping tokens. Use the token you were given. The output shows the path that created the response.",
+    "findCmds": [],
+    "links": [
+      { "path": "sys/wrapping/unwrap", "label": "Next step" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Creation path can point to" },
+      { "path": "sys/wrapping", "label": "Part of" }
+    ]
+  },
+  "identity": {
+    "find": "The identity paths have no names of their own. Their children hold the entities and their login links, so list those.",
+    "findCmds": ["vault list identity/entity/id", "vault list identity/entity/name", "vault list identity/entity-alias/id"],
+    "links": [
+      { "path": "identity/entity", "label": "Contains" },
+      { "path": "identity/entity-alias", "label": "Contains" }
+    ]
+  },
+  "identity/entity": {
+    "find": "Entity names come from the name you gave when you created the entity, or from a login. List the names and IDs that exist.",
+    "findCmds": ["vault list identity/entity/name", "vault list identity/entity/id"],
+    "links": [
+      { "path": "identity/entity-alias", "label": "Linked to logins by" },
+      { "path": "auth/userpass/users/<name>", "label": "Gets logins from" },
+      { "path": "identity", "label": "Part of" }
+    ]
+  },
+  "identity/entity-alias": {
+    "find": "The alias name must match the login name in its auth method. The mount accessor is the ID of that method, and you can list the accessors with the auth list command.",
+    "findCmds": ["vault auth list -detailed", "vault list identity/entity/id"],
+    "links": [
+      { "path": "identity/entity", "label": "Points to the entity" },
+      { "path": "auth/userpass/users/<name>", "label": "Login name comes from" },
+      { "path": "identity", "label": "Part of" }
+    ]
+  },
+  "cubbyhole": {
+    "find": "Only your own token can see its cubbyhole. List it to see the entries your token wrote.",
+    "findCmds": ["vault list cubbyhole/"],
+    "links": [
+      { "path": "cubbyhole/<name>", "label": "Contains" },
+      { "path": "sys/wrapping", "label": "Holds wrapped responses for" }
+    ]
+  },
+  "cubbyhole/<name>": {
+    "find": "You choose the name when you write the entry. List your cubbyhole to see the names that exist.",
+    "findCmds": ["vault list cubbyhole/"],
+    "links": [
+      { "path": "cubbyhole", "label": "Names come from" },
+      { "path": "auth/token", "label": "Lives only as long as the token" }
+    ]
+  },
+  "auth": {
+    "find": "Each path under auth/ is one login method that is turned on in this Vault. The list command shows which methods are enabled and their paths.",
+    "findCmds": ["vault auth list"],
+    "links": [
+      { "path": "sys/auth", "label": "Listed by" },
+      { "path": "auth/approle", "label": "Login method for apps" },
+      { "path": "auth/userpass", "label": "Login method for people" },
+      { "path": "auth/token", "label": "Token operations" }
+    ]
+  },
+  "auth/approle": {
+    "find": "AppRole has no list of its own. Check that it is enabled with the auth list command, then list its AppRole roles under auth/approle/role.",
+    "findCmds": ["vault auth list"],
+    "links": [
+      { "path": "sys/auth", "label": "Listed by" },
+      { "path": "auth", "label": "Part of" },
+      { "path": "auth/approle/role", "label": "Roles under" },
+      { "path": "auth/approle/login", "label": "Logs in with" }
+    ]
+  },
+  "auth/approle/role": {
+    "find": "The AppRole role names are the roles that someone created with a write command. This list shows every name that exists.",
+    "findCmds": ["vault list auth/approle/role"],
+    "links": [
+      { "path": "auth/approle/role/<name>", "label": "Names come from" },
+      { "path": "auth/approle", "label": "Part of" }
+    ]
+  },
+  "auth/approle/role/<name>": {
+    "find": "The name is an AppRole role that exists in this Vault. List the roles first, then read the one you need.",
+    "findCmds": ["vault list auth/approle/role"],
+    "links": [
+      { "path": "auth/approle/role", "label": "Names come from" },
+      { "path": "sys/policies/acl/<name>", "label": "Attaches policy" },
+      { "path": "auth/approle/role/<name>/role-id", "label": "Gives role-id" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Gives secret ID" }
+    ]
+  },
+  "auth/approle/role/<name>/role-id": {
+    "find": "The AppRole role ID is not a list. Find the AppRole role name with the list command, then read the AppRole role ID for that name.",
+    "findCmds": ["vault list auth/approle/role"],
+    "links": [
+      { "path": "auth/approle/role/<name>", "label": "Read from" },
+      { "path": "auth/approle/login", "label": "Sent to" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Paired with" }
+    ]
+  },
+  "auth/approle/role/<name>/secret-id": {
+    "find": "Secret IDs are not a fixed list; each write makes a new one for the AppRole role. Find the AppRole role name with the list command, then create or check its secret IDs.",
+    "findCmds": ["vault list auth/approle/role"],
+    "links": [
+      { "path": "auth/approle/role/<name>", "label": "Created for" },
+      { "path": "auth/approle/login", "label": "Sent to" },
+      { "path": "auth/approle/role/<name>/role-id", "label": "Paired with" }
+    ]
+  },
+  "auth/approle/login": {
+    "find": "There is no list here. The inputs are an AppRole role ID and secret ID that you already have. Find the AppRole role name with the list command to get the matching AppRole role ID.",
+    "findCmds": ["vault list auth/approle/role"],
+    "links": [
+      { "path": "auth/approle/role/<name>/role-id", "label": "Needs role-id from" },
+      { "path": "auth/approle/role/<name>/secret-id", "label": "Needs secret ID from" },
+      { "path": "auth/token", "label": "Returns token you manage with" },
+      { "path": "identity/entity", "label": "Creates record in" }
+    ]
+  },
+  "auth/userpass": {
+    "find": "Userpass has no list of its own. Check that it is enabled with the auth list command, then list its users under users/.",
+    "findCmds": ["vault auth list", "vault list auth/userpass/users"],
+    "links": [
+      { "path": "sys/auth", "label": "Listed by" },
+      { "path": "auth", "label": "Part of" },
+      { "path": "auth/userpass/users", "label": "Users under" },
+      { "path": "auth/userpass/login", "label": "Logs in with" }
+    ]
+  },
+  "auth/userpass/users": {
+    "find": "The usernames are the users that someone created with a write command. This list shows every username that exists.",
+    "findCmds": ["vault list auth/userpass/users"],
+    "links": [
+      { "path": "auth/userpass/users/<name>", "label": "Names come from" },
+      { "path": "auth/userpass", "label": "Part of" }
+    ]
+  },
+  "auth/userpass/users/<name>": {
+    "find": "The name is a userpass user that exists in this Vault. List the users first, then read or update the one you need.",
+    "findCmds": ["vault list auth/userpass/users"],
+    "links": [
+      { "path": "auth/userpass/users", "label": "Names come from" },
+      { "path": "auth/userpass/login", "label": "Logs in with" },
+      { "path": "sys/policies/acl/<name>", "label": "Attaches policy" },
+      { "path": "identity/entity-alias", "label": "Linked to entity by" }
+    ]
+  },
+  "auth/userpass/login": {
+    "find": "There is no list here. The username goes after login/ and must be a user that exists. Find the usernames with the list command.",
+    "findCmds": ["vault list auth/userpass/users"],
+    "links": [
+      { "path": "auth/userpass/users/<name>", "label": "Username from" },
+      { "path": "auth/token", "label": "Returns token you manage with" },
+      { "path": "identity/entity", "label": "Creates record in" }
+    ]
+  },
+  "auth/token": {
+    "find": "Tokens have no list here. The token you hold is the one to look up, and you get others from a login or a create call.",
+    "findCmds": ["vault token lookup"],
+    "links": [
+      { "path": "auth/approle/login", "label": "Issued by" },
+      { "path": "auth/userpass/login", "label": "Issued by" },
+      { "path": "sys/leases", "label": "Renewed or revoked with" },
+      { "path": "auth", "label": "Part of" }
+    ]
+  },
+  "secret": {
+    "find": "This is the KV version 2 engine, so it has no list of its own. Run the list command to see the secret names you can use after secret/.",
+    "findCmds": ["vault kv list secret/"],
+    "links": [
+      { "path": "secret/data/<name>", "label": "Names you can read with" },
+      { "path": "secret/metadata/<name>", "label": "Version settings for each name" },
+      { "path": "sys/policies/acl/<name>", "label": "Policies grant access with" }
+    ]
+  },
+  "secret/data": {
+    "find": "The names are the paths after secret/. The CLI adds data/ for you, so the same names from the list command work here.",
+    "findCmds": ["vault kv list secret/"],
+    "links": [
+      { "path": "secret/data/<name>", "label": "Holds the values of" },
+      { "path": "sys/policies/acl/<name>", "label": "Policies must allow this path with" }
+    ]
+  },
+  "secret/data/<name>": {
+    "find": "Run the list command to see the top-level names. A nested name such as app/db shows as app/ there, so list app/ to see the rest.",
+    "findCmds": ["vault kv list secret/", "vault kv list secret/app"],
+    "links": [
+      { "path": "secret/metadata/<name>", "label": "Versions and settings kept in" },
+      { "path": "secret/data", "label": "Lives under" },
+      { "path": "sys/policies/acl/<name>", "label": "Access granted by" }
+    ]
+  },
+  "secret/metadata": {
+    "find": "Metadata has the same names as the values. Run the list command to see them, then read one with vault kv metadata get.",
+    "findCmds": ["vault kv list secret/"],
+    "links": [
+      { "path": "secret/metadata/<name>", "label": "One secret's version info" },
+      { "path": "secret/data/<name>", "label": "Same names as" }
+    ]
+  },
+  "secret/metadata/<name>": {
+    "find": "Use a name from the list command, which is the same name you give vault kv metadata get. The versions shown here are what vault kv delete, vault kv undelete and vault kv destroy act on.",
+    "findCmds": ["vault kv list secret/", "vault kv metadata get secret/app"],
+    "links": [
+      { "path": "secret/data/<name>", "label": "Versions belong to" },
+      { "path": "sys/policies/acl/<name>", "label": "Policies grant access with" }
+    ]
+  },
+  "database": {
+    "find": "Run the secrets list command to check that database/ is mounted. Then list the connections and database roles under it to see what exists.",
+    "findCmds": ["vault secrets list", "vault list database/config", "vault list database/roles"],
+    "links": [
+      { "path": "database/config", "label": "Connections are listed under" },
+      { "path": "database/roles", "label": "Database roles are listed under" },
+      { "path": "database/static-roles", "label": "Static roles are listed under" }
+    ]
+  },
+  "database/config": {
+    "find": "Run the list command to see the connection names that already exist.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/roles/<name>", "label": "Database roles connect through" },
+      { "path": "database/static-roles/<name>", "label": "Static roles connect through" },
+      { "path": "database/rotate-root/<name>", "label": "Rotate the root password with" },
+      { "path": "database/reset/<name>", "label": "Reset the connection with" }
+    ]
+  },
+  "database/config/<name>": {
+    "find": "The name is a connection that already exists, so take it from the list command. Roles, static roles, rotate-root and reset all use this same name.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/roles/<name>", "label": "Used by database roles" },
+      { "path": "database/static-roles/<name>", "label": "Used by static roles" },
+      { "path": "database/rotate-root/<name>", "label": "Rotate the root password with" },
+      { "path": "database/reset/<name>", "label": "Reset the connection with" }
+    ]
+  },
+  "database/roles": {
+    "find": "Run the list command to see which database roles exist. Their names are what you use after database/creds/.",
+    "findCmds": ["vault list database/roles"],
+    "links": [
+      { "path": "database/roles/<name>", "label": "One role's SQL and TTLs" },
+      { "path": "database/creds/<name>", "label": "Read logins with" }
+    ]
+  },
+  "database/roles/<name>": {
+    "find": "The name comes from the list command. Reading one database role shows the connection it uses (db_name) and the SQL it runs.",
+    "findCmds": ["vault list database/roles"],
+    "links": [
+      { "path": "database/config/<name>", "label": "Connects through" },
+      { "path": "database/creds/<name>", "label": "Read logins with" }
+    ]
+  },
+  "database/creds": {
+    "find": "This group holds no names of its own. The names you read here are database roles, so list those first.",
+    "findCmds": ["vault list database/roles"],
+    "links": [
+      { "path": "database/creds/<name>", "label": "Reads logins for" },
+      { "path": "database/roles", "label": "Names come from" }
+    ]
+  },
+  "database/creds/<name>": {
+    "find": "The name is a database role from the list command. Each read makes a new database login with a lease, and you can list those leases later.",
+    "findCmds": ["vault list database/roles", "vault list sys/leases/lookup/database/creds/app"],
+    "links": [
+      { "path": "database/roles/<name>", "label": "Names come from" },
+      { "path": "sys/leases", "label": "Renew or revoke the lease with" }
+    ]
+  },
+  "database/rotate-root": {
+    "find": "Add a connection name from the list command after this path. There is nothing to list here.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/rotate-root/<name>", "label": "Runs for one connection" },
+      { "path": "database/config", "label": "Connection names come from" }
+    ]
+  },
+  "database/rotate-root/<name>": {
+    "find": "The name is a connection from the list command. Use it only for a root password Vault may change, because the old password stops working.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/config/<name>", "label": "Connection named in" },
+      { "path": "database/reset/<name>", "label": "Reconnect only, without a password change, with" }
+    ]
+  },
+  "database/static-roles": {
+    "find": "Run the list command to see the static role names that exist.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/static-roles/<name>", "label": "One static role's user and schedule" },
+      { "path": "database/static-creds/<name>", "label": "Read the current password with" }
+    ]
+  },
+  "database/static-roles/<name>": {
+    "find": "The name comes from the list command. Each static role names an existing database user, so that user must already exist in the database.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/config/<name>", "label": "Connects through" },
+      { "path": "database/static-creds/<name>", "label": "Read the password with" },
+      { "path": "database/rotate-role/<name>", "label": "Force a new password with" }
+    ]
+  },
+  "database/static-creds": {
+    "find": "This group holds no names of its own. The names are static roles, so list those first.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/static-creds/<name>", "label": "Reads the password for" },
+      { "path": "database/static-roles", "label": "Names come from" }
+    ]
+  },
+  "database/static-creds/<name>": {
+    "find": "The name is a static role from the list command. Reading it gives the current password, which changes at each rotation.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/static-roles/<name>", "label": "Names come from" },
+      { "path": "database/rotate-role/<name>", "label": "Changes the password with" }
+    ]
+  },
+  "database/rotate-role": {
+    "find": "Add a static role name from the list command after this path.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/rotate-role/<name>", "label": "Runs for one static role" },
+      { "path": "database/static-roles", "label": "Static role names come from" }
+    ]
+  },
+  "database/rotate-role/<name>": {
+    "find": "The name is a static role from the list command. Run it after a suspected leak, then read the new password from its static-creds path.",
+    "findCmds": ["vault list database/static-roles"],
+    "links": [
+      { "path": "database/static-roles/<name>", "label": "Static role named in" },
+      { "path": "database/static-creds/<name>", "label": "Read the new password with" }
+    ]
+  },
+  "database/reset": {
+    "find": "Add a connection name from the list command after this path.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/reset/<name>", "label": "Runs for one connection" },
+      { "path": "database/config", "label": "Connection names come from" }
+    ]
+  },
+  "database/reset/<name>": {
+    "find": "The name is a connection from the list command. Use it when Vault holds a dead connection, not to change a password.",
+    "findCmds": ["vault list database/config"],
+    "links": [
+      { "path": "database/config/<name>", "label": "Connection named in" },
+      { "path": "database/rotate-root/<name>", "label": "Changes the root password with" }
+    ]
+  },
+  "pki": {
+    "find": "PKI is the secrets engine mounted at pki/. Check that it is mounted, then look at the names under pki/roles and pki/issue.",
+    "findCmds": ["vault secrets list"],
+    "links": [
+      { "path": "sys/mounts", "label": "Mounted with" },
+      { "path": "pki/roles", "label": "Set up first with" },
+      { "path": "pki/issue", "label": "Issue with" }
+    ]
+  },
+  "pki/roles": {
+    "find": "Each name is a certificate role you created with vault write pki/roles/<name>. List the names that exist here.",
+    "findCmds": ["vault list pki/roles"],
+    "links": [
+      { "path": "pki/roles/<name>", "label": "Each name is one" },
+      { "path": "pki/issue/<role>", "label": "Used by" }
+    ]
+  },
+  "pki/roles/<name>": {
+    "find": "The name is one you created under pki/roles. List the existing certificate roles to see which names you can use.",
+    "findCmds": ["vault list pki/roles"],
+    "links": [
+      { "path": "pki/issue/<role>", "label": "Used by" },
+      { "path": "pki/roles", "label": "Listed under" }
+    ]
+  },
+  "pki/issue": {
+    "find": "Issue is an action, not a list. It needs a certificate role name from pki/roles and a certificate authority (CA) that already exists; list the CA issuers to confirm one exists.",
+    "findCmds": ["vault list pki/roles", "vault list pki/issuers"],
+    "links": [
+      { "path": "pki/roles/<name>", "label": "Names come from" },
+      { "path": "pki/roles", "label": "Set up first with" }
+    ]
+  },
+  "pki/issue/<role>": {
+    "find": "The role is a certificate role name that already exists under pki/roles. List those names, and check that the role allows the common_name you request.",
+    "findCmds": ["vault list pki/roles"],
+    "links": [
+      { "path": "pki/roles/<name>", "label": "Names come from" },
+      { "path": "pki/issue", "label": "Part of" }
+    ]
+  },
+  "aws": {
+    "find": "AWS is the secrets engine mounted at aws/. Check that it is mounted, then look at the names under aws/roles.",
+    "findCmds": ["vault secrets list"],
+    "links": [
+      { "path": "sys/mounts", "label": "Mounted with" },
+      { "path": "aws/roles", "label": "Set up first with" },
+      { "path": "aws/creds", "label": "Read keys from" }
+    ]
+  },
+  "aws/roles": {
+    "find": "Each name is an AWS role you created with vault write aws/roles/<name>. List the names that exist here.",
+    "findCmds": ["vault list aws/roles"],
+    "links": [
+      { "path": "aws/roles/<name>", "label": "Each name is one" },
+      { "path": "aws/creds/<name>", "label": "Used by" }
+    ]
+  },
+  "aws/roles/<name>": {
+    "find": "The name is one you created under aws/roles. List the existing AWS roles to see which names you can use.",
+    "findCmds": ["vault list aws/roles"],
+    "links": [
+      { "path": "aws/creds/<name>", "label": "Used by" },
+      { "path": "aws/roles", "label": "Listed under" }
+    ]
+  },
+  "aws/creds": {
+    "find": "Each read needs an AWS role name from aws/roles. List those names, then read temporary keys for one of them.",
+    "findCmds": ["vault list aws/roles"],
+    "links": [
+      { "path": "aws/roles/<name>", "label": "Names come from" },
+      { "path": "sys/leases", "label": "Revoke or renew with" }
+    ]
+  },
+  "aws/creds/<name>": {
+    "find": "The name is an existing AWS role. List the AWS roles to see which names you can read keys for. Each read returns temporary keys with a lease.",
+    "findCmds": ["vault list aws/roles"],
+    "links": [
+      { "path": "aws/roles/<name>", "label": "Names come from" },
+      { "path": "sys/leases", "label": "Revoke or renew with" }
+    ]
+  }
+};
+
 const detail = document.getElementById("detail");
 const nodeButtons = [];
+const nodeByPath = new Map();
+const linkTrail = [];
+let currentNode = null;
 
 function assignPaths(nodes, parentPath) {
   for (const node of nodes) {
@@ -1151,7 +1677,10 @@ function renderTree(nodes) {
   for (const node of nodes) {
     const label = node.kids ? `${node.seg}/` : node.seg;
     const button = el("button", { type: "button", class: "node", "aria-pressed": "false" }, label);
-    button.addEventListener("click", () => showNode(node, button));
+    button.addEventListener("click", () => {
+      linkTrail.length = 0;
+      showNode(node, button);
+    });
     node.button = button;
     nodeButtons.push(button);
     const li = el("li", null, button);
@@ -1163,6 +1692,7 @@ function renderTree(nodes) {
 
 function showNode(node, button) {
   for (const b of nodeButtons) b.setAttribute("aria-pressed", String(b === button));
+  currentNode = node;
 
   const cmds = node.cli && node.cli.length
     ? el("ul", { class: "cmd-list" }, ...node.cli.map((c) => el("li", null, codeBlock(c))))
@@ -1182,16 +1712,55 @@ function showNode(node, button) {
     }
   }
 
+  const links = NODE_LINKS[node.path];
+  const linkParts = links
+    ? [
+      el("h4", null, "How to find valid names"),
+      el("p", null, links.find),
+      ...links.findCmds.map(codeBlock),
+      el("h4", null, "Related paths"),
+      el("ul", { class: "related-list" }, ...links.links.map(relatedItem))
+    ]
+    : [];
+
+  const back = linkTrail.length
+    ? el("button", { type: "button", class: "btn back-btn" }, "← Back")
+    : null;
+  if (back) back.addEventListener("click", goBack);
+
   detail.replaceChildren(
-    el("h2", null, el("code", null, node.path + (node.kids ? "/" : ""))),
+    ...(back ? [back] : []),
+    el("h2", { tabindex: "-1" }, el("code", null, node.path + (node.kids ? "/" : ""))),
     el("p", null, node.what),
     ...sampleParts,
+    ...linkParts,
     el("h4", null, "CLI"),
     cmds,
     el("h4", null, "API path"),
     el("p", null, el("code", null, node.api || "(none)")),
     el("p", { class: "muted" }, "The CLI and the API call the same path. Only the method and the path matter.")
   );
+}
+
+function relatedItem(link) {
+  const target = nodeByPath.get(link.path);
+  const button = el("button", { type: "button", class: "text-link" }, `${link.label}: ${link.path}`);
+  button.addEventListener("click", () => {
+    linkTrail.push(currentNode.path);
+    openNode(target);
+  });
+  return el("li", null, button);
+}
+
+function goBack() {
+  openNode(nodeByPath.get(linkTrail.pop()));
+}
+
+// Moves focus to the new heading so keyboard and screen-reader users land on the new content.
+function openNode(target) {
+  showNode(target, target.button);
+  target.button.scrollIntoView({ block: "nearest" });
+  detail.querySelector("h2").focus();
 }
 
 function splitPath(raw) {
@@ -2296,6 +2865,7 @@ function findNode(nodes, path) {
 function showInPathAnatomy(path) {
   const node = findNode(TREE, path);
   if (!node || !node.button) return;
+  linkTrail.length = 0;
   selectTab(tabs[0]);
   showNode(node, node.button);
   node.button.focus();
@@ -2392,6 +2962,12 @@ function renderWalkthrough() {
 /* ---------- init ---------- */
 
 assignPaths(TREE, "");
+(function indexNodes(nodes) {
+  for (const node of nodes) {
+    nodeByPath.set(node.path, node);
+    if (node.kids) indexNodes(node.kids);
+  }
+})(TREE);
 document.getElementById("tree").append(renderTree(TREE));
 showNode(TREE[0], nodeButtons[0]);
 renderSplit();
