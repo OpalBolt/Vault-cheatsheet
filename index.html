@@ -111,6 +111,7 @@
   th, td { text-align: left; vertical-align: top; padding: .5rem .5rem; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
   .table-wrap { overflow-x: auto; }
+  .explainer { margin-bottom: 1.5rem; }
 
   /* View 3: flow */
   .flow { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; align-items: stretch; }
@@ -187,6 +188,33 @@
 
   <!-- View 2: Mount map -->
   <section class="panel" role="tabpanel" id="view-mounts" aria-labelledby="tab-mounts" hidden>
+    <section class="card explainer" aria-labelledby="mount-explainer-title">
+      <h2 id="mount-explainer-title">What is a mount?</h2>
+      <p>A mount is a prefix where Vault plugs in a component: a secrets engine, an auth method, or the built-in <code>sys/</code> API. Vault reads the start of a path to decide which component handles the request. Everything under the prefix belongs to that component.</p>
+      <p>Think of Vault as a computer with drives. Each mount is a drive. The first part of the path picks the drive, and the drive handles the rest.</p>
+
+      <h3>Worked example</h3>
+      <p class="formula mono"><span class="seg-mount">database/</span><span class="seg-api">creds</span>/<span class="seg-name">app</span></p>
+      <ul>
+        <li><span class="seg-mount">database/</span> is the mount. It tells Vault to use the database secrets engine.</li>
+        <li><span class="seg-api">creds</span> is what that engine understands: create a database user.</li>
+        <li><span class="seg-name">app</span> is the name. It picks the role that defines the user.</li>
+      </ul>
+
+      <h3>You choose the mount path</h3>
+      <p>The engine does not pick the path. You do, when you mount it. The same engine can be mounted twice:</p>
+      <pre><code>vault secrets enable -path=team-a kv-v2
+vault secrets enable -path=team-b kv-v2</code></pre>
+      <p>This gives two separate stores, at <code>team-a/data/x</code> and <code>team-b/data/x</code>. So the first segment in training material is only a name someone chose at mount time.</p>
+
+      <h3>See what is mounted</h3>
+      <ul>
+        <li><code>vault secrets list</code> shows the secrets engines and their paths.</li>
+        <li><code>vault auth list</code> shows the auth methods. Their paths sit under <code>auth/</code>.</li>
+      </ul>
+      <p class="muted">Some mounts are always there: <code>sys/</code>, <code>identity/</code> and <code>cubbyhole/</code>. Dev mode also mounts <code>secret/</code>.</p>
+    </section>
+
     <h2>What lives under each top-level mount</h2>
     <div class="columns" id="columns"></div>
 
