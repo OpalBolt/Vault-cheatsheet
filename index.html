@@ -156,6 +156,29 @@
     .concept-btn[aria-pressed="true"] .concept-sub { color: #0e1118; opacity: .8; }
   }
 
+  /* View 6: walkthrough */
+  .walk-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0 0; }
+  progress { width: min(320px, 100%); accent-color: var(--accent); }
+  .walk-list { list-style: none; margin: 1rem 0 1.5rem; padding: 0; display: flex; flex-direction: column; gap: .9rem; }
+  .walk-card { border-left: 4px solid var(--border); }
+  .walk-card.is-done { border-left-color: var(--name); }
+  .walk-card h2 { margin-bottom: .2rem; }
+  .walk-card h4 { margin-top: .9rem; }
+  .walk-goal { margin: .2rem 0 0; }
+  .walk-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .9rem; }
+  .walk-head h4 { margin: 0; }
+  .walk-card pre { margin-top: .3rem; }
+  .btn {
+    font: .85rem system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: .3rem .7rem; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .link-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .9rem; }
+  .link-btn { font: .85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--accent); }
+  .done-row { display: flex; align-items: center; gap: .5rem; margin-top: .9rem; font-weight: 600; }
+  .done-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+  .recap-box { margin-top: 1rem; }
+
   footer { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; padding-bottom: 2rem; color: var(--muted); font-size: .9rem; }
 </style>
 </head>
@@ -173,6 +196,7 @@
     <button class="tab" role="tab" id="tab-flow" aria-controls="view-flow" aria-selected="false" tabindex="-1">3. Identity to access</button>
     <button class="tab" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">4. Static vs dynamic</button>
     <button class="tab" role="tab" id="tab-concepts" aria-controls="view-concepts" aria-selected="false" tabindex="-1">5. Concepts &amp; discovery</button>
+    <button class="tab" role="tab" id="tab-walkthrough" aria-controls="view-walkthrough" aria-selected="false" tabindex="-1">6. Walkthrough</button>
   </nav>
 </header>
 
@@ -390,6 +414,30 @@ vault lease revoke -prefix database/creds/app            # end all users from th
       <ul class="concept-list" id="concept-list" aria-label="Vault concepts"></ul>
       <div class="card" id="concept-detail" aria-live="polite"></div>
     </div>
+  </section>
+
+  <!-- View 6: Walkthrough -->
+  <section class="panel" role="tabpanel" id="view-walkthrough" aria-labelledby="tab-walkthrough" hidden>
+    <section class="card explainer" aria-labelledby="walk-title">
+      <h2 id="walk-title">One lab, every major object</h2>
+      <p>Follow the steps in order on a local dev server. Each step uses the object from the step before. Use two terminals. Terminal 2 keeps the shell variables (<code>ROLE_ID</code>, <code>SECRET_ID</code>, <code>ACCESSOR</code>, <code>ENTITY_ID</code>, <code>APP_TOKEN</code>). If you open a new shell, set them again.</p>
+      <p class="walk-progress">
+        <progress id="walk-meter" max="1" value="0" aria-label="Steps done"></progress>
+        <span id="walk-progress" aria-live="polite">0 done</span>
+      </p>
+    </section>
+
+    <ol class="walk-list" id="walk-list"></ol>
+
+    <section class="card recap-box" aria-labelledby="recap-title">
+      <h2 id="recap-title">Recap</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Vault object</th><th>Mount / path</th></tr></thead>
+          <tbody id="recap-rows"></tbody>
+        </table>
+      </div>
+    </section>
   </section>
 
 </main>
@@ -685,6 +733,7 @@ function renderTree(nodes) {
     const label = node.kids ? `${node.seg}/` : node.seg;
     const button = el("button", { type: "button", class: "node", "aria-pressed": "false" }, label);
     button.addEventListener("click", () => showNode(node, button));
+    node.button = button;
     nodeButtons.push(button);
     const li = el("li", null, button);
     if (node.kids) li.append(renderTree(node.kids));
@@ -1359,6 +1408,477 @@ CONCEPTS.forEach((concept, index) => {
   conceptList.append(el("li", null, button));
 });
 
+/* ---------- View 6: walkthrough (data-driven) ---------- */
+
+// Each step: commands (copyable), see (abridged output), happened (prose, backticks become code),
+// segments (optional mount / engine API / name split), check, anatomy (Path anatomy nodes), recap.
+const WALK_STEPS = [
+  {
+    title: "Start the dev server",
+    goal: "Run Vault in dev mode and point the CLI at it.",
+    commands: `# Terminal 1: leave this running
+vault server -dev -dev-root-token-id=root
+
+# Terminal 2
+export VAULT_ADDR=http://127.0.0.1:8200
+export VAULT_TOKEN=root
+vault status`,
+    see: `Key             Value
+---             -----
+Seal Type       shamir
+Initialized     true
+Sealed          false
+Storage Type    inmem
+Version         1.x.x`,
+    happened: [
+      "`vault server -dev` starts Vault in memory. It starts unsealed and prints a root token. `-dev-root-token-id=root` sets that token to `root`, so every run looks the same.",
+      "The root token has every capability and skips policy checks. That is fine for learning. From step 8 on, you switch to an app token, so the policies apply."
+    ],
+    note: "Dev mode is for learning only. It keeps nothing on disk, so stopping the server removes everything.",
+    check: `vault token lookup   # expect: policies [root]`,
+    anatomy: ["sys"],
+    recap: { object: "Dev server and root token", path: "sys/ (admin API)" }
+  },
+  {
+    title: "Look around",
+    goal: "See which mounts and auth methods exist before you add anything.",
+    commands: `vault secrets list
+vault auth list
+vault path-help secret/`,
+    see: `Path          Type         Description
+----          ----         -----------
+cubbyhole/    cubbyhole    per-token private secret storage
+identity/     identity     identity store
+secret/       kv           key/value secret storage
+sys/          system       system endpoints used for control, policy and debugging
+
+Path      Type     Description
+----      ----     -----------
+token/    token    token based credentials
+
+# path-help secret/ prints help text (abridged): the KV v2 paths under
+# secret/, such as secret/data/:name and secret/metadata/:name, and their fields.`,
+    happened: [
+      "Each row is a mount. `secret/` is the KV engine. `sys/` is Vault's admin API, not a secrets engine. `cubbyhole/` and `identity/` are built in. `token/` is the only auth method, mounted at `auth/token/`.",
+      "`vault path-help` asks a mount for its own paths. It works for any mount, so you can check a path before you read the docs."
+    ],
+    check: `vault secrets list -detailed   # expect: secret/ with options version:2`,
+    anatomy: ["sys/mounts", "sys/auth", "secret"],
+    recap: { object: "Mounts and auth methods", path: "sys/mounts, sys/auth" }
+  },
+  {
+    title: "Store a static secret in KV v2",
+    goal: "Write one secret at secret/app/db, read it back and check its metadata.",
+    commands: `vault kv put secret/app/db username=app password=s3cret
+vault kv get secret/app/db
+vault kv get -output-curl-string secret/app/db
+vault kv metadata get secret/app/db`,
+    see: `======== Secret Path ========
+secret/data/app/db
+
+======= Metadata =======
+Key                Value
+---                -----
+created_time       2026-12-01T11:30:00.000Z
+version            1
+
+====== Data ======
+Key         Value
+---         -----
+password    s3cret
+username    app
+
+curl -H "X-Vault-Token: $(vault print token)" http://127.0.0.1:8200/v1/secret/data/app/db
+
+Key                Value
+---                -----
+current_version    1
+max_versions       0`,
+    segments: [["mount", "secret/"], ["api", "data/"], ["name", "app/db"]],
+    happened: [
+      "The mount is `secret/`, a KV v2 engine. `data/` is the engine API for values. `app/db` is the name you picked. The put wrote version 1.",
+      "`kv get` reads `secret/data/app/db`. `kv metadata get` reads `secret/metadata/app/db`, which holds the version list and settings. `-output-curl-string` shows the raw API path the CLI calls, with `data/` added.",
+      "This is a static secret. Vault returns the stored value each time, and it has no lease."
+    ],
+    check: `vault kv get -field=password secret/app/db   # expect: s3cret`,
+    anatomy: ["secret/data/<name>", "secret/metadata/<name>"],
+    recap: { object: "Static secret (KV v2), version 1", path: "secret/data/app/db, secret/metadata/app/db" }
+  },
+  {
+    title: "Write a policy",
+    goal: "Create app-read, a policy that can read secret/app and everything under it.",
+    commands: `cat > app.hcl <<'EOF'
+${APP_READ_HCL}
+EOF
+
+vault policy write app-read app.hcl
+vault policy read app-read
+vault policy list
+vault kv get -output-policy secret/app/db`,
+    see: `Success! Uploaded policy: app-read
+
+# policy read prints the five rules you wrote, above.
+
+app-read
+default
+root
+
+# -output-policy prints the rule this read needs:
+path "secret/data/app/db" {
+  capabilities = ["read"]
+}`,
+    segments: [["mount", "sys/"], ["api", "policies/"], ["name", "acl/app-read"]],
+    happened: [
+      "The policy is stored at `sys/policies/acl/app-read`. `sys/` is the admin API, so policies have no mount of their own. The name is `app-read`.",
+      "The rules match the Policy concept on the Concepts tab: an exact rule for `secret/data/app`, and `/*` rules for everything under it. Read on `secret/metadata/` lets a token list.",
+      "Policies attach to tokens, never to secrets. Nothing uses `app-read` yet. The read of `secret/data/app/db` matches the `/*` rule."
+    ],
+    check: `vault read sys/policies/acl/app-read   # expect: rules containing secret/data/app`,
+    anatomy: ["sys/policies/acl/<name>"],
+    recap: { object: "Policy app-read", path: "sys/policies/acl/app-read" }
+  },
+  {
+    title: "Enable an auth method",
+    goal: "Turn on AppRole, the login method for apps and machines.",
+    commands: `vault auth enable approle
+vault auth list -detailed
+ACCESSOR=$(vault read -field=accessor sys/auth/approle)
+echo $ACCESSOR`,
+    see: `Success! Enabled approle auth method at: approle/
+
+Path       Type       Accessor                 Description
+----       ----       --------                 -----------
+approle/   approle    auth_approle_5d1c2e9a    n/a
+token/     token      auth_token_8a7b6c5d      token based credentials
+
+auth_approle_5d1c2e9a`,
+    segments: [["mount", "auth/approle/"]],
+    happened: [
+      "The mount is `approle/`. Vault puts it under `auth/`, so its path is `auth/approle/`. An auth method checks who is calling and returns a token.",
+      "The accessor (`auth_approle_5d1c2e9a` in this sample) is a stable ID for this mount. Entity aliases use it instead of the path. Write down yours. Step 7 needs it, and `ACCESSOR` stores it."
+    ],
+    check: `vault auth list   # expect: approle/ in the list`,
+    anatomy: ["auth/approle"],
+    recap: { object: "Auth method (AppRole) and its accessor", path: "auth/approle/" }
+  },
+  {
+    title: "Create an AppRole role",
+    goal: "Define the role web: the policy its tokens get and how long they last.",
+    commands: `vault write auth/approle/role/web token_policies=app-read token_ttl=1h token_max_ttl=4h
+vault read auth/approle/role/web
+vault list auth/approle/role`,
+    see: `Success! Data written to: auth/approle/role/web
+
+Key                  Value
+---                  -----
+token_policies       [app-read]
+token_ttl            1h
+token_max_ttl        4h
+token_num_uses       0
+...
+
+Keys
+----
+web`,
+    segments: [["mount", "auth/approle/"], ["api", "role/"], ["name", "web"]],
+    happened: [
+      "This is an AppRole role. The word means something specific on the AppRole mount: how an app logs in and which policy its token gets. It is stored at `auth/approle/role/web`.",
+      "Any token from a login through `web` gets `app-read`, plus `default`. The role links the login to the policy."
+    ],
+    check: `vault read -field=token_policies auth/approle/role/web   # expect: [app-read]`,
+    anatomy: ["auth/approle/role/<name>"],
+    recap: { object: "AppRole role web", path: "auth/approle/role/web" }
+  },
+  {
+    title: "Get the role ID and secret ID",
+    goal: "Fetch the two values the app uses to log in.",
+    commands: `ROLE_ID=$(vault read -field=role_id auth/approle/role/web/role-id)
+SECRET_ID=$(vault write -f -field=secret_id auth/approle/role/web/secret-id)
+echo "ROLE_ID=$ROLE_ID"`,
+    see: `ROLE_ID=4f9b2c1e-7a31-5d0e-9c2b-8e6f1a0d3b74
+# SECRET_ID is set but not printed. It is a UUID, so treat it like a password.`,
+    segments: [["mount", "auth/approle/"], ["api", "role/"], ["name", "web/role-id"]],
+    happened: [
+      "`role-id` works like a username. It is not secret on its own, and you can read it again at any time.",
+      "`secret-id` works like a password. Each `write -f` makes a new one. Create one per deployment and keep it private.",
+      "Both belong to the AppRole role `web`. The secret ID path is `auth/approle/role/web/secret-id`."
+    ],
+    check: `test -n "$ROLE_ID" && test -n "$SECRET_ID" && echo "both set"   # expect: both set`,
+    anatomy: ["auth/approle/role/<name>/role-id", "auth/approle/role/<name>/secret-id"],
+    recap: { object: "AppRole role ID and secret ID", path: "auth/approle/role/web/role-id, .../secret-id" }
+  },
+  {
+    title: "Create an entity and an alias",
+    goal: "Create the entity for this app and link the AppRole login to it before the first login.",
+    commands: `ENTITY_ID=$(vault write -field=id identity/entity name=web-app metadata=team=payments)
+vault write identity/entity-alias name=$ROLE_ID canonical_id=$ENTITY_ID mount_accessor=$ACCESSOR`,
+    see: `Key               Value
+---               -----
+canonical_id      3f1e9c2a-6b7d-4e8f-9a0b-1c2d3e4f5a6b
+id                8d2a7b19-0c4e-4f3a-b2d1-9e8f7a6b5c4d
+mount_accessor    auth_approle_5d1c2e9a
+name              4f9b2c1e-7a31-5d0e-9c2b-8e6f1a0d3b74`,
+    segments: [["mount", "identity/"], ["api", "entity/"], ["name", "name/web-app"]],
+    happened: [
+      "The entity `web-app` is Vault's single record for this app. It lives at `identity/entity/name/web-app`. Its `metadata` is free text for you.",
+      "The alias links one login to that entity. For AppRole, the alias name is the role ID, so a login with this role ID lands on `web-app`. `mount_accessor` says which auth method the login came from.",
+      "Without this step, Vault creates an entity by itself on the first login. Doing it first lets you choose the name and the metadata."
+    ],
+    check: `vault read identity/entity/name/web-app   # expect: name web-app, metadata team=payments
+vault list identity/entity/name             # expect: web-app`,
+    anatomy: ["identity/entity", "identity/entity-alias"],
+    recap: { object: "Entity web-app and its alias", path: "identity/entity/name/web-app, identity/entity-alias" }
+  },
+  {
+    title: "Log in as the app",
+    goal: "Exchange the role ID and secret ID for a token, then use that token.",
+    commands: `vault write auth/approle/login role_id=$ROLE_ID secret_id=$SECRET_ID
+APP_TOKEN=$(vault write -field=token auth/approle/login role_id=$ROLE_ID secret_id=$SECRET_ID)
+export VAULT_TOKEN=$APP_TOKEN
+vault token lookup`,
+    see: `Key                     Value
+---                     -----
+token                   hvs.CAESIJ8...
+token_duration          1h
+token_renewable         true
+token_policies          [default app-read]
+identity_policies       []
+policies                [default app-read]
+token_meta_role_name    web
+
+# vault token lookup (abridged)
+entity_id     3f1e9c2a-6b7d-4e8f-9a0b-1c2d3e4f5a6b
+policies      [default app-read]
+ttl           59m50s`,
+    segments: [["mount", "auth/approle/"], ["api", "login"]],
+    happened: [
+      "The login is a write to `auth/approle/login`. Vault checks the role ID and secret ID. If both match, it issues a token with `default` and `app-read`.",
+      "The token is linked to `web-app` through the alias from step 7. The second command makes a second token, because each login makes a new one. The first token expires on its own.",
+      "`export VAULT_TOKEN=$APP_TOKEN` switches the CLI to the app token. From now on you act as the app, not as root."
+    ],
+    check: `vault token lookup   # expect: entity_id matches ENTITY_ID from step 7; policies include app-read`,
+    anatomy: ["auth/approle/login", "auth/token"],
+    recap: { object: "Token from the AppRole login, linked to web-app", path: "auth/approle/login" }
+  },
+  {
+    title: "Use the secret as the app",
+    goal: "See what the app token may and may not do, and which rule decides each request.",
+    commands: `vault kv get secret/app/db
+vault kv get secret/other
+vault kv put secret/app/db password=x
+vault token capabilities secret/data/app/db`,
+    see: `====== Data ======
+Key         Value
+---         -----
+password    s3cret
+username    app
+
+Error reading secret/data/other
+Code: 403. Errors:
+* permission denied
+
+Error writing data to secret/data/app/db
+Code: 403. Errors:
+* permission denied
+
+read`,
+    segments: [["mount", "secret/"], ["api", "data/"], ["name", "app/db"]],
+    happened: [
+      "`kv get secret/app/db` is sent as a read of `secret/data/app/db`. The rule `secret/data/app/*` with `read` matches it, so it is allowed.",
+      "`kv get secret/other` is sent as a read of `secret/data/other`. No rule matches it, and Vault denies any request without a matching rule.",
+      "`kv put` is a write. The rules give only `read`, so no matching capability exists for the write and it is denied.",
+      "`vault token capabilities` answers the same question without making the request. It lists what this token may do on a path."
+    ],
+    check: `vault token capabilities secret/data/other   # expect: deny`,
+    anatomy: ["secret/data/<name>", "sys/policies/acl/<name>"],
+    recap: { object: "Policy decision for the app token", path: "secret/data/app/db (read allowed), secret/data/other (denied)" }
+  },
+  {
+    title: "Entity policies (optional)",
+    goal: "Attach a policy to the entity, so it applies to every login linked to web-app.",
+    commands: `export VAULT_TOKEN=root
+vault write identity/entity/id/$ENTITY_ID policies=app-read
+vault read identity/entity/id/$ENTITY_ID`,
+    see: `Key         Value
+---         -----
+id          3f1e9c2a-6b7d-4e8f-9a0b-1c2d3e4f5a6b
+name        web-app
+policies    [app-read]`,
+    segments: [["mount", "identity/"], ["api", "entity/"], ["name", "id/<id>"]],
+    happened: [
+      "Here the policy sits on the entity, not on one login. Vault adds entity policies to the token when it handles a request. The token's effective rights are the union of its own policies and the entity's policies.",
+      "`app-read` is already on the token, so nothing new is allowed in this lab. The point is where the rule lives: any login linked to `web-app` gets the entity's policies.",
+      "This step switches back to root. Steps 11 and 12 need root, so stay on it."
+    ],
+    check: `vault read -field=policies identity/entity/name/web-app   # expect: [app-read]`,
+    anatomy: ["identity/entity"],
+    recap: { object: "Entity policy on web-app", path: "identity/entity/id/<id>" }
+  },
+  {
+    title: "Dynamic database credentials (optional, needs Docker)",
+    goal: "Let Vault create a short-lived database user each time you read a path.",
+    commands: `export VAULT_TOKEN=root
+docker run -d --name pg -e POSTGRES_PASSWORD=pgpass -p 5432:5432 postgres
+sleep 5   # give Postgres a few seconds to start
+vault secrets enable database
+vault write database/config/pg plugin_name=postgresql-database-plugin \\
+  allowed_roles=app \\
+  connection_url="postgresql://{{username}}:{{password}}@127.0.0.1:5432/postgres?sslmode=disable" \\
+  username=postgres password=pgpass
+vault write database/roles/app db_name=pg \\
+  creation_statements="CREATE ROLE \\"{{name}}\\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO \\"{{name}}\\";" \\
+  default_ttl=1h max_ttl=24h
+vault read database/creds/app
+vault lease lookup <lease_id>
+vault lease revoke <lease_id>   # optional: ends this database user now`,
+    see: `Key                Value
+---                -----
+lease_id           database/creds/app/Zr8cW1kQ...
+lease_duration     1h
+lease_renewable    true
+password           A1b2c3d4-e5f6-7890-abcd-ef1234567890
+username           v-root-app-Qm3s8xYt-1764590000`,
+    segments: [["mount", "database/"], ["api", "creds/"], ["name", "app"]],
+    happened: [
+      "The mount is `database/`. `config/pg` holds the connection. Vault uses its admin user (`postgres`) to create new database users. `roles/app` is a database role, not the AppRole role. It holds the SQL that creates each user, and the TTLs.",
+      "`creds/app` is the dynamic secret. Each read makes a new user and returns a lease. The username holds the token's name (`root` here), the role name (`app`) and a random part.",
+      "The lease is the time limit. When it ends, Vault drops the user. For the app to read this path, its policy needs `read` on `database/creds/app`. `app-read` does not give that."
+    ],
+    note: "Each read makes a new database user. Do not read on every request in a real app.",
+    check: `vault list sys/leases/lookup/database/creds/app   # expect: the lease_id above, or nothing if you revoked it`,
+    anatomy: ["database/config/<name>", "database/roles/<name>", "database/creds/<name>", "sys/leases"],
+    recap: { object: "Database connection, database role, dynamic secret and lease", path: "database/config/pg, database/roles/app, database/creds/app" }
+  },
+  {
+    title: "Clean up",
+    goal: "Revoke what the lab made, then stop the server.",
+    commands: `export VAULT_TOKEN=root
+vault token revoke $APP_TOKEN
+vault lease revoke -prefix database/creds/app   # skip if you skipped step 11
+docker rm -f pg                                 # skip if you skipped step 11
+# Terminal 1: press Ctrl-C to stop the dev server`,
+    see: `Success! Revoked token (if it existed)
+Success! Revoked any leases matching prefix: database/creds/app
+pg
+
+==> Vault shutdown triggered`,
+    happened: [
+      "Revoking the app token ends its access. Vault also revokes any child tokens made from it.",
+      "Revoking the prefix ends every database user that step 11 made from `database/creds/app`.",
+      "Stopping dev mode removes everything, because it lives in memory. The entity, the AppRole role, the policy and the secrets are all gone. Start again from step 0 next time."
+    ],
+    check: `vault token lookup $APP_TOKEN   # run before you stop the server; expect an error, the token is revoked`,
+    anatomy: ["auth/token", "sys/leases"],
+    recap: { object: "Cleanup: token and leases revoked, server stopped", path: "auth/token/revoke, sys/leases/revoke-prefix" }
+  }
+];
+
+function findNode(nodes, path) {
+  for (const node of nodes) {
+    if (node.path === path) return node;
+    const found = node.kids && findNode(node.kids, path);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Reuses the Path anatomy tab and its tree selection.
+function showInPathAnatomy(path) {
+  const node = findNode(TREE, path);
+  if (!node || !node.button) return;
+  selectTab(tabs[0]);
+  showNode(node, node.button);
+  node.button.focus();
+}
+
+function selectText(node) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+// Uses the clipboard when the browser allows it. Otherwise it selects the code so the reader can press Ctrl+C.
+function copyButton(text, pre) {
+  const button = el("button", { type: "button", class: "btn" }, "Copy");
+  const flash = (label) => {
+    button.textContent = label;
+    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+  };
+  const fallback = () => {
+    selectText(pre);
+    flash("Select and copy");
+  };
+  button.addEventListener("click", () => {
+    const clip = navigator.clipboard;
+    if (!clip || typeof clip.writeText !== "function") return fallback();
+    clip.writeText(text).then(() => flash("Copied"), fallback);
+  });
+  return button;
+}
+
+const walkList = document.getElementById("walk-list");
+const walkMeter = document.getElementById("walk-meter");
+const walkProgress = document.getElementById("walk-progress");
+const doneSteps = new Set();
+
+function updateProgress() {
+  walkMeter.max = WALK_STEPS.length;
+  walkMeter.value = doneSteps.size;
+  walkProgress.textContent = `${doneSteps.size} of ${WALK_STEPS.length} done`;
+}
+
+function renderStep(step, index) {
+  const pre = codeBlock(step.commands);
+  const doneId = `walk-done-${index}`;
+  const box = el("input", { type: "checkbox", id: doneId });
+  const card = el("li", { class: "card walk-card" },
+    el("h2", null, `${index}. ${step.title}`),
+    el("p", { class: "walk-goal" }, el("strong", null, "Goal: "), step.goal),
+    el("div", { class: "walk-head" }, el("h4", null, "Commands"), copyButton(step.commands, pre)),
+    pre,
+    el("h4", null, "What you should see"),
+    codeBlock(step.see),
+    el("h4", null, "What just happened"),
+    step.segments
+      ? el("p", { class: "formula mono" }, ...step.segments.map(([kind, text]) => el("span", { class: `seg-${kind}` }, text)))
+      : null,
+    ...step.happened.map((text) => el("p", null, ...inline(text))),
+    step.note ? el("div", { class: "callout" }, ...inline(step.note)) : null,
+    el("h4", null, "Check it"),
+    codeBlock(step.check),
+    el("div", { class: "link-row" },
+      el("span", { class: "muted" }, "See in Path anatomy:"),
+      ...step.anatomy.map((path) => {
+        const button = el("button", { type: "button", class: "btn link-btn", "aria-label": `See in Path anatomy: ${path}` }, path);
+        button.addEventListener("click", () => showInPathAnatomy(path));
+        return button;
+      })
+    ),
+    el("label", { class: "done-row", for: doneId }, box, "Done")
+  );
+  box.addEventListener("change", () => {
+    if (box.checked) doneSteps.add(index);
+    else doneSteps.delete(index);
+    card.classList.toggle("is-done", box.checked);
+    updateProgress();
+  });
+  return card;
+}
+
+function renderWalkthrough() {
+  walkList.replaceChildren(...WALK_STEPS.map(renderStep));
+  document.getElementById("recap-rows").replaceChildren(...WALK_STEPS.map((step, i) =>
+    el("tr", null,
+      el("td", null, `${i}. ${step.title}`),
+      el("td", null, step.recap.object),
+      el("td", null, el("code", null, step.recap.path))
+    )
+  ));
+  updateProgress();
+}
+
 /* ---------- init ---------- */
 
 assignPaths(TREE, "");
@@ -1367,6 +1887,7 @@ showNode(TREE[0], nodeButtons[0]);
 renderSplit();
 showFlowStep(0, flowButtons[0]);
 showConcept(0);
+renderWalkthrough();
 </script>
 </body>
 </html>
