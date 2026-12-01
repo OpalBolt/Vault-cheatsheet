@@ -299,11 +299,12 @@ vault kv metadata put -max-versions=3 team-b/app/db  # setting on one secret</co
         <li><code>vault secrets list</code> shows the secrets engines and their paths.</li>
         <li><code>vault auth list</code> shows the auth methods. Their paths sit under <code>auth/</code>.</li>
       </ul>
-      <p class="muted">Some mounts are always there: <code>sys/</code>, <code>identity/</code> and <code>cubbyhole/</code>. Dev mode also mounts <code>secret/</code>.</p>
+      <p class="muted">Dev mode also mounts <code>secret/</code>. The callout under the columns lists the mounts that are always there.</p>
     </section>
 
     <h2>What lives under each top-level mount</h2>
     <div class="columns" id="columns"></div>
+    <div class="callout"><strong>Always mounted:</strong> <code>sys/</code>, <code>identity/</code>, <code>cubbyhole/</code> (per-token private storage). Vault does not let you disable, move or tune them.</div>
 
     <h2 style="margin-top:1.5rem">"Role" means different things</h2>
     <p>A role is a named configuration stored at <code>&lt;mount&gt;/role(s)/&lt;name&gt;</code>. Its meaning depends on the mount it sits on. The word alone is not enough; always name the mount.</p>
@@ -573,6 +574,20 @@ const TREE = [
         seg: "leases", what: "Lease management for dynamic secrets and tokens: look up, renew and revoke.",
         cli: ["vault lease renew $LEASE_ID", "vault lease revoke $LEASE_ID", "vault lease revoke -prefix database/creds/app"],
         api: "PUT /v1/sys/leases/renew, PUT /v1/sys/leases/revoke",
+      },
+      {
+        seg: "wrapping", what: "Response wrapping. Turns a single-use wrapping token into the response it holds, or checks a wrapping token without using it.",
+        cli: [], api: "POST /v1/sys/wrapping/unwrap, POST /v1/sys/wrapping/lookup",
+        kids: [
+          {
+            seg: "unwrap", what: "Takes a wrapping token and returns the response it holds. The token is used up, so a second call fails.",
+            cli: ["vault unwrap $WRAP_TOKEN"], api: "POST /v1/sys/wrapping/unwrap"
+          },
+          {
+            seg: "lookup", what: "Shows the creation path and TTL of a wrapping token. Does not use it up.",
+            cli: ["vault write sys/wrapping/lookup token=$WRAP_TOKEN"], api: "POST /v1/sys/wrapping/lookup"
+          }
+        ]
       }
     ]
   },
@@ -756,6 +771,17 @@ const TREE = [
         api: "POST /v1/identity/entity-alias"
       }
     ]
+  },
+  {
+    seg: "cubbyhole", what: "Per-token private storage. Built into every Vault and cannot be disabled. Each token sees only its own cubbyhole; no other token, not even root, can read it.",
+    cli: ["vault list cubbyhole/"], api: "LIST /v1/cubbyhole/",
+    kids: [
+      {
+        seg: "<name>", what: "One entry in your own cubbyhole. It has no lease and no versions, and it is destroyed when your token expires or is revoked.",
+        cli: ["vault write cubbyhole/scratch note=hello", "vault read cubbyhole/scratch", "vault list cubbyhole/", "vault delete cubbyhole/scratch"],
+        api: "GET, POST, DELETE /v1/cubbyhole/<name>"
+      }
+    ]
   }
 ];
 
@@ -797,6 +823,21 @@ const NODE_EXAMPLES = {
     example: "vault lease revoke $LEASE_ID",
     response: "Success! Revoked lease: database/creds/app/Yx7rK2m9..."
   },
+  "sys/wrapping": {
+    why: "Response wrapping. With -wrap-ttl, Vault stores the real response in a new single-use token's cubbyhole and returns only that token. The sender hands over the wrapping token, not the secret. Here an admin wraps a new AppRole secret ID for 60 seconds, so the secret ID does not appear in the output. The receiver then runs unwrap once.",
+    example: "vault write -wrap-ttl=60s -f auth/approle/role/web/secret-id",
+    response: "Key                             Value\n---                             -----\nwrapping_token                  hvs.EXAMPLEROOTTOKEN00000004...\nwrapping_accessor               9e4c1b7a-2d3f-4a8e-b6c0-7f5a2d9e8b13\nwrapping_token_ttl              1m\nwrapping_token_creation_time    2026-12-01T12:20:00.000000000Z\nwrapping_token_creation_path    auth/approle/role/web/secret-id"
+  },
+  "sys/wrapping/unwrap": {
+    why: "The receiver of a wrapped response runs this once to get the real response. The wrapping token is used up, so a second unwrap fails. A failed second unwrap is a warning: someone else may have unwrapped the response first.",
+    example: "vault unwrap $WRAP_TOKEN",
+    response: "Key                     Value\n---                     -----\nsecret_id               6b1e9d4a-2c7f-48e0-a3d5-9f8c0b2e7a16\nsecret_id_accessor      0d5a8f3c-7e12-4b9a-8c60-1f4e2d9b7a35\nsecret_id_num_uses      0\nsecret_id_ttl           0s"
+  },
+  "sys/wrapping/lookup": {
+    why: "Checks a wrapping token without using it. It shows the path that created the wrapped response and when it was created, so the receiver can confirm the secret came from the expected role before it unwraps.",
+    example: "vault write sys/wrapping/lookup token=$WRAP_TOKEN",
+    response: "Key                  Value\n---                  -----\ncreation_path        auth/approle/role/web/secret-id\ncreation_time        2026-12-01T12:20:00.000000000Z\ncreation_ttl         1m0s"
+  },
   "identity": {
     why: "A grouping path for the identity store, which tracks entities and their login links. Nobody calls it directly. Use identity/entity or identity/entity-alias.",
     example: "",
@@ -811,6 +852,16 @@ const NODE_EXAMPLES = {
     why: "Links one login name from an auth method, such as a userpass username, to an existing entity. An operator runs it so that logins from two methods count as the same identity. The name must match the login name in that method.",
     example: "ALICE_ENTITY_ID=$(vault write -field=id identity/entity name=alice)\nvault write identity/entity-alias name=alice canonical_id=\"$ALICE_ENTITY_ID\" mount_accessor=\"$USERPASS_ACCESSOR\"",
     response: "Key             Value\n---             -----\ncanonical_id    d8a2f0e1-5b3c-4e7a-9c21-0f6b8d4e2a17\ncreation_time   2026-12-01T12:05:00.000000000Z\nid              1e9b4c7a-3d2f-4a8e-b6c0-5f7a2d9e8b13\nmount_accessor  auth_userpass_c95a0f6d\nmount_type      userpass\nname            alice\n..."
+  },
+  "cubbyhole": {
+    why: "Per-token private storage that Vault mounts in every server. It is a secrets engine you cannot disable, move or tune. Each token gets its own cubbyhole and cannot read another token's. A token uses it for its own short-lived data between steps, and Vault uses it to hold wrapped responses.",
+    example: "vault list cubbyhole/",
+    response: "Keys\n----\nscratch"
+  },
+  "cubbyhole/<name>": {
+    why: "One entry in the caller's own cubbyhole, such as scratch. Entries have no lease and no versions, so the path has no data/ or metadata/ part. The entry is destroyed when the token expires or is revoked, so it lasts only as long as the token that wrote it.",
+    example: "vault write cubbyhole/scratch note=hello\nvault read cubbyhole/scratch",
+    response: "Success! Data written to: cubbyhole/scratch\n\nKey     Value\n---     -----\nnote    hello"
   },
   "auth": {
     why: "This is the group of login methods. Use it to see which ways of logging in are turned on. An admin checks it first, before setting up an app or a person to log in.",
@@ -1191,9 +1242,10 @@ const MOUNT_MAP = [
       ["secret/", "KV v2: static secrets"],
       ["database/", "Dynamic database users"],
       ["pki/", "X.509 certificates"],
-      ["aws/", "Temporary AWS keys"]
+      ["aws/", "Temporary AWS keys"],
+      ["cubbyhole/", "Per-token private storage (always on)"]
     ],
-    note: "Mounted by you with vault secrets enable."
+    note: "Mounted by you with vault secrets enable, except cubbyhole/, which Vault always mounts."
   }
 ];
 
@@ -1650,6 +1702,47 @@ vault lease revoke -prefix database/creds/app     # every user made from this ro
       ],
       gotcha: [
         "Every read makes a new database user. An app that reads on each request floods the database with users. Read once, use the credentials, then renew the lease or read again before it ends."
+      ]
+    }
+  },
+  {
+    title: "Cubbyhole & response wrapping",
+    summary: "Private per-token storage and one-time handoffs",
+    sections: {
+      what: [
+        "`cubbyhole/` is a secrets engine that Vault mounts in every server. You cannot disable, move or tune it. Each token gets its own private cubbyhole. No other token can read it: not another token, not the parent that made it, and not root.",
+        "Everything in a cubbyhole is destroyed when its token expires or is revoked. Entries have no lease and no versions, so the paths have no `data/` or `metadata/`. It works like KV v1.",
+        "Its main use is response wrapping. A wrapped response is held in a cubbyhole, and only a single-use token points to it."
+      ],
+      make: [
+        "Write and read your own scratch entry. A token uses this for short-lived data between its own steps:",
+        { code: `vault write cubbyhole/scratch note=hello
+vault read cubbyhole/scratch` },
+        "To hand a secret to someone else, wrap it. Add `-wrap-ttl=60s` to the call that makes the secret. Vault stores the real response in a new single-use token's cubbyhole and returns only that token:",
+        { code: `vault write -wrap-ttl=60s -f auth/approle/role/web/secret-id` },
+        "The output shows `wrapping_token`, `wrapping_accessor`, `wrapping_token_ttl`, `wrapping_token_creation_time` and `wrapping_token_creation_path`. The secret ID itself is not in it."
+      ],
+      know: [
+        "Use the `cubbyhole/` path as it is. Entries are plain key/value pairs, so write `cubbyhole/scratch`, not `cubbyhole/data/scratch`. Ask the mount what it accepts:",
+        { code: `vault path-help cubbyhole/` },
+        "Check a wrapping token with `sys/wrapping/lookup`. It shows the creation path and TTL without using the token:",
+        { code: `vault write sys/wrapping/lookup token=$WRAP_TOKEN` }
+      ],
+      used: [
+        "Your own scratch space. Every token gets a cubbyhole, and the `default` policy lets a token use its own. Policies on `cubbyhole/` paths apply only to the caller's own cubbyhole, so no rule can reach another token's entries.",
+        "Response wrapping. The receiver runs `vault unwrap` once with the wrapping token. The API call is `sys/wrapping/unwrap`:",
+        { code: `vault unwrap $WRAP_TOKEN    # POST /v1/sys/wrapping/unwrap` },
+        "Vault uses up the wrapping token when it unwraps. A second unwrap fails. That failure is a warning sign: someone else may have unwrapped the response first."
+      ],
+      discover: [
+        { code: `vault list cubbyhole/                              # entries in your own cubbyhole
+vault read cubbyhole/scratch
+vault path-help cubbyhole/
+vault write sys/wrapping/lookup token=$WRAP_TOKEN   # creation path and TTL; token not used` }
+      ],
+      gotcha: [
+        "You cannot read another token's cubbyhole, even as root. Running `vault read cubbyhole/scratch` as root reads root's entry, not your app's.",
+        "Everything in a cubbyhole goes when its token expires or is revoked. A wrapping token works once. If nobody unwraps the response before the wrap TTL ends, the token expires and the secret is lost unread. Wrap again."
       ]
     }
   }
