@@ -943,12 +943,12 @@ const NODE_EXAMPLES = {
     response: "Success! Data written to: auth/approle/role/web"
   },
   "auth/approle/role/<name>/role-id": {
-    why: "Reads the role ID of one role. The admin or a setup script reads it once and stores it with the app. It works like a username, so it is not secret on its own.",
+    why: "Reads the role ID of one AppRole role. The admin or a setup script reads it once and stores it with the app. It works like a username, so it is not secret on its own.",
     example: "vault read auth/approle/role/web/role-id",
     response: "Key        Value\n---        -----\nrole_id    3a7f2c9e-41b8-4d6a-9f10-b2e5c8d7a1f4"
   },
   "auth/approle/role/<name>/secret-id": {
-    why: "Creates a new secret ID for one role. The admin or the deploy pipeline makes one for each deployment and gives it to the app. It works like a password, so keep it private.",
+    why: "Creates a new secret ID for one AppRole role. The admin or the deploy pipeline makes one for each deployment and gives it to the app. It works like a password, so keep it private.",
     example: "vault write -f auth/approle/role/web/secret-id",
     response: "Key                   Value\n---                   -----\nsecret_id             6b1e9d4a-2c7f-48e0-a3d5-9f8c0b2e7a16\nsecret_id_accessor    0d5a8f3c-7e12-4b9a-8c60-1f4e2d9b7a35\nsecret_id_ttl         0s\nsecret_id_num_uses    0"
   },
@@ -1098,27 +1098,27 @@ const NODE_EXAMPLES = {
     response: "Success! Enabled the pki secrets engine at: pki/"
   },
   "pki/roles": {
-    why: "Lists the certificate roles on the PKI engine. An operator checks this to see which rule sets exist before a service asks for a certificate.",
+    why: "Lists the PKI roles on the PKI engine. An operator checks this to see which rule sets exist before a service asks for a certificate.",
     example: "vault list pki/roles",
     response: "Keys\n----\nweb-server"
   },
   "pki/roles/<name>": {
-    why: "Creates or changes a certificate role, which sets the rules for what it may issue: allowed domains, subdomains and maximum lifetime. An operator writes it once during setup, and a role must exist before any issue call can succeed.",
+    why: "Creates or changes a PKI role, which sets the rules for what it may issue: allowed domains, subdomains and maximum lifetime. An operator writes it once during setup, and a PKI role must exist before any issue call can succeed.",
     example: "vault write pki/roles/web-server allowed_domains=example.com allow_subdomains=true max_ttl=72h",
     response: "Success! Data written to: pki/roles/web-server"
   },
   "pki/issue": {
-    why: "Prefix for the issue call. The part after issue/ names the role that sets the rules for the new certificate.",
+    why: "Prefix for the issue call. The part after issue/ names the PKI role that sets the rules for the new certificate.",
     example: "",
     response: ""
   },
   "pki/issue/<role>": {
-    why: "Asks Vault for a new certificate that matches a role's rules. A web server or deploy job calls this when it needs a certificate, and it gets a new one on every call along with its private key.",
+    why: "Asks Vault for a new certificate that matches a PKI role's rules. A web server or deploy job calls this when it needs a certificate, and it gets a new one on every call along with its private key.",
     example: "vault write pki/issue/web-server common_name=app.example.com",
     response: "Key                Value\n---                -----\nca_chain           [-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----]\ncertificate        -----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\nexpiration         1796385600\nissuing_ca         -----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\nprivate_key        -----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----\nprivate_key_type   rsa\nserial_number      3a:f1:...:9c"
   },
   "aws": {
-    why: "Turn on the AWS secrets engine at aws/ so Vault can create temporary AWS keys. An operator runs this once during setup, before any role is defined.",
+    why: "Turn on the AWS secrets engine at aws/ so Vault can create temporary AWS keys. An operator runs this once during setup, before any AWS role is defined.",
     example: "vault secrets enable aws",
     response: "Success! Enabled the aws secrets engine at: aws/"
   },
@@ -1138,7 +1138,7 @@ const NODE_EXAMPLES = {
     response: ""
   },
   "aws/creds/<name>": {
-    why: "Creates temporary AWS keys for a role, with a lease. A deploy job calls this at the start of a run, uses the keys, and the keys expire when the lease ends.",
+    why: "Creates temporary AWS keys for an AWS role, with a lease. A deploy job calls this at the start of a run, uses the keys, and the keys expire when the lease ends.",
     example: "vault read aws/creds/deploy",
     response: "Key                Value\n---                -----\nlease_id           aws/creds/deploy/Ab3xYz9Qw...\nlease_duration     1h\nlease_renewable    false\naccess_key         AKIA...\nsecret_key         wJalrXUtnFEMI/K7MDENG/bPxRfiCY...\nsecurity_token     <nil>"
   }
@@ -1168,7 +1168,7 @@ const NODE_LINKS = {
     "find": "Policy names come from the policies you wrote with vault policy write. The default and root policies always exist.",
     "findCmds": ["vault policy list"],
     "links": [
-      { "path": "sys/policies/acl/<name>", "label": "Each name is one" },
+      { "path": "sys/policies/acl/<name>", "label": "Each name is one policy" },
       { "path": "sys/policies", "label": "Part of" }
     ]
   },
@@ -1178,7 +1178,7 @@ const NODE_LINKS = {
     "links": [
       { "path": "sys/policies/acl", "label": "Names come from" },
       { "path": "auth/token", "label": "Attached to tokens, which carry it" },
-      { "path": "auth/approle/role/<name>", "label": "Attached to an AppRole login as" }
+      { "path": "auth/approle/role/<name>", "label": "Attached to an AppRole role" }
     ]
   },
   "sys/mounts": {
@@ -1204,7 +1204,7 @@ const NODE_LINKS = {
     "findCmds": ["vault list sys/leases/lookup/", "vault list sys/leases/lookup/database/creds/"],
     "links": [
       { "path": "database/creds/<name>", "label": "Leases come from" },
-      { "path": "auth/token", "label": "Tokens also have leases that" },
+      { "path": "auth/token", "label": "Tokens also have leases" },
       { "path": "sys", "label": "Part of" }
     ]
   },
@@ -1249,13 +1249,13 @@ const NODE_LINKS = {
     "findCmds": ["vault list identity/entity/name", "vault list identity/entity/id"],
     "links": [
       { "path": "identity/entity-alias", "label": "Linked to logins by" },
-      { "path": "auth/userpass/users/<name>", "label": "Gets logins from" },
+      { "path": "auth/userpass/users/<name>", "label": "Linked to logins by an alias from" },
       { "path": "identity", "label": "Part of" }
     ]
   },
   "identity/entity-alias": {
     "find": "The alias name must match the login name in its auth method. The mount accessor is the ID of that method, and you can list the accessors with the auth list command.",
-    "findCmds": ["vault auth list -detailed", "vault list identity/entity/id"],
+    "findCmds": ["vault auth list -detailed", "vault list identity/entity-alias/id"],
     "links": [
       { "path": "identity/entity", "label": "Points to the entity" },
       { "path": "auth/userpass/users/<name>", "label": "Login name comes from" },
@@ -1405,7 +1405,7 @@ const NODE_LINKS = {
     "findCmds": ["vault kv list secret/"],
     "links": [
       { "path": "secret/data/<name>", "label": "Holds the values of" },
-      { "path": "sys/policies/acl/<name>", "label": "Policies must allow this path with" }
+      { "path": "sys/policies/acl/<name>", "label": "Policies must allow this path" }
     ]
   },
   "secret/data/<name>": {
@@ -1446,8 +1446,8 @@ const NODE_LINKS = {
     "find": "Run the list command to see the connection names that already exist.",
     "findCmds": ["vault list database/config"],
     "links": [
-      { "path": "database/roles/<name>", "label": "Database roles connect through" },
-      { "path": "database/static-roles/<name>", "label": "Static roles connect through" },
+      { "path": "database/roles/<name>", "label": "Used by database roles" },
+      { "path": "database/static-roles/<name>", "label": "Used by static roles" },
       { "path": "database/rotate-root/<name>", "label": "Rotate the root password with" },
       { "path": "database/reset/<name>", "label": "Reset the connection with" }
     ]
@@ -1507,7 +1507,7 @@ const NODE_LINKS = {
     "findCmds": ["vault list database/config"],
     "links": [
       { "path": "database/config/<name>", "label": "Connection named in" },
-      { "path": "database/reset/<name>", "label": "Reconnect only, without a password change, with" }
+      { "path": "database/reset/<name>", "label": "Reconnects only, without a password change" }
     ]
   },
   "database/static-roles": {
@@ -1585,15 +1585,15 @@ const NODE_LINKS = {
     ]
   },
   "pki/roles": {
-    "find": "Each name is a certificate role you created with vault write pki/roles/<name>. List the names that exist here.",
+    "find": "Each name is a PKI role you created with vault write pki/roles/<name>. List the names that exist here.",
     "findCmds": ["vault list pki/roles"],
     "links": [
-      { "path": "pki/roles/<name>", "label": "Each name is one" },
+      { "path": "pki/roles/<name>", "label": "Each name is one PKI role" },
       { "path": "pki/issue/<role>", "label": "Used by" }
     ]
   },
   "pki/roles/<name>": {
-    "find": "The name is one you created under pki/roles. List the existing certificate roles to see which names you can use.",
+    "find": "The name is one you created under pki/roles. List the existing PKI roles to see which names you can use.",
     "findCmds": ["vault list pki/roles"],
     "links": [
       { "path": "pki/issue/<role>", "label": "Used by" },
@@ -1601,7 +1601,7 @@ const NODE_LINKS = {
     ]
   },
   "pki/issue": {
-    "find": "Issue is an action, not a list. It needs a certificate role name from pki/roles and a certificate authority (CA) that already exists; list the CA issuers to confirm one exists.",
+    "find": "Issue is an action, not a list. It needs a PKI role name from pki/roles and a certificate authority (CA) that already exists; list the CA issuers to confirm one exists.",
     "findCmds": ["vault list pki/roles", "vault list pki/issuers"],
     "links": [
       { "path": "pki/roles/<name>", "label": "Names come from" },
@@ -1609,7 +1609,7 @@ const NODE_LINKS = {
     ]
   },
   "pki/issue/<role>": {
-    "find": "The role is a certificate role name that already exists under pki/roles. List those names, and check that the role allows the common_name you request.",
+    "find": "The role is a PKI role name that already exists under pki/roles. List those names, and check that the PKI role allows the common_name you request.",
     "findCmds": ["vault list pki/roles"],
     "links": [
       { "path": "pki/roles/<name>", "label": "Names come from" },
@@ -1629,7 +1629,7 @@ const NODE_LINKS = {
     "find": "Each name is an AWS role you created with vault write aws/roles/<name>. List the names that exist here.",
     "findCmds": ["vault list aws/roles"],
     "links": [
-      { "path": "aws/roles/<name>", "label": "Each name is one" },
+      { "path": "aws/roles/<name>", "label": "Each name is one AWS role" },
       { "path": "aws/creds/<name>", "label": "Used by" }
     ]
   },
