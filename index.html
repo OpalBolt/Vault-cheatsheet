@@ -1767,7 +1767,7 @@ vault list identity/group/name` }
         "A dynamic secret is made when you read it, from a database role (`database/roles/<name>`). The database engine creates a new database user on each read, and nothing is stored.",
         "Each dynamic secret has a lease, a time limit. When it ends, Vault revokes what it made. You can renew a renewable lease, or revoke one early.",
         "A static KV secret, like `secret/app`, has no lease. Vault returns the same stored value each time.",
-        "Static roles are the database alternative to dynamic creds. `database/static-roles/<name>` points at an existing database user, and Vault rotates its password on a schedule. `database/static-creds/<name>` returns that same user with the current password, and has no lease."
+        "A static role is the database alternative to dynamic secrets. `database/static-roles/<name>` points at an existing database user, and Vault rotates its password on a schedule. `database/static-creds/<name>` returns that same user with the current password, and has no lease."
       ],
       make: [
         "This needs a database Vault can reach. The config user must be allowed to create roles.",

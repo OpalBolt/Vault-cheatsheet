@@ -26,6 +26,10 @@ _Avoid_: Secret backend
 **Static secret**:
 A secret a human or system stores and reads back unchanged (KV).
 
+**Static role**:
+A database role under `database/static-roles/<name>` that points at an existing user. Vault rotates that user's password on `rotation_period`. Read the current password with `database/static-creds/<name>`; it has no lease.
+_Avoid_: Static secret (the password changes, so it is not stored unchanged).
+
 **Dynamic secret**:
 A secret Vault generates on request, with a lease, from a role (`database/creds/<role>`).
 _Avoid_: Generated secret
@@ -58,7 +62,7 @@ _Avoid_: ACL, permission
 ### Roles
 
 **Role**:
-A named configuration stored on an engine or auth method at `<mount>/role(s)/<name>`. Its meaning depends on the mount: an AppRole role defines how an app logs in, a database role defines how credentials are created.
+A named configuration stored on an engine or auth method at `<mount>/role(s)/<name>`. Its meaning depends on the mount: an AppRole role defines how an app logs in, a database role defines how dynamic credentials are created; a static role (`database/static-roles/`) manages the password of an existing user.
 _Avoid_: Using "role" without naming the mount
 
 ### Enterprise/HCP only
