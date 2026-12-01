@@ -759,6 +759,231 @@ const TREE = [
   }
 ];
 
+// Keyed by full node path (see assignPaths). why = when and why to use the node;
+// example = a command or request; response = abridged output of that example.
+const NODE_EXAMPLES = {
+  "sys": {
+    why: "The top of Vault's admin paths. Nothing calls this path directly. It groups the paths for policies, mounts, auth methods and leases, which an operator uses during setup.",
+    example: "",
+    response: ""
+  },
+  "sys/policies": {
+    why: "A grouping path for policies. Nobody calls it directly. Use sys/policies/acl to list or change the named policies.",
+    example: "",
+    response: ""
+  },
+  "sys/policies/acl": {
+    why: "Lists the names of all policies. An operator runs it during setup to check that a policy exists before attaching it to an AppRole role or a token.",
+    example: "vault policy list",
+    response: "default\napp-read\nroot"
+  },
+  "sys/policies/acl/<name>": {
+    why: "Creates, replaces, reads or deletes one named policy. An operator writes the policy from an HCL file during setup. The policy lists the paths and actions that tokens with this policy may use.",
+    example: "vault policy write app-read policy.hcl",
+    response: "Success! Uploaded policy: app-read"
+  },
+  "sys/mounts": {
+    why: "Lists where secrets engines are mounted and adds new ones at a chosen path. An operator runs it when a team needs its own secrets area, such as team-a/, before writing any secrets there.",
+    example: "vault secrets enable -path=team-a -version=2 kv",
+    response: "Success! Enabled the kv secrets engine at: team-a/"
+  },
+  "sys/auth": {
+    why: "Lists and enables auth methods. An operator runs it once when adding a new way to log in, such as AppRole for the web app. Apps cannot get a token until the method is enabled.",
+    example: "vault auth enable approle",
+    response: "Success! Enabled approle auth method at: approle/"
+  },
+  "sys/leases": {
+    why: "Manages leases on dynamic secrets and tokens. An operator or app renews a lease before it expires, or revokes it early, for example when an app shuts down or a credential may have leaked.",
+    example: "vault lease revoke $LEASE_ID",
+    response: "Success! Revoked lease: database/creds/app/Yx7rK2m9..."
+  },
+  "identity": {
+    why: "A grouping path for the identity store, which tracks entities and their login links. Nobody calls it directly. Use identity/entity or identity/entity-alias.",
+    example: "",
+    response: ""
+  },
+  "identity/entity": {
+    why: "Reads one entity, the single record for a person or app across all login methods. An operator uses it to see which login links and policies an entity has, for example when checking why a login gets certain access.",
+    example: "vault read identity/entity/name/web-app",
+    response: "Key                  Value\n---                  -----\naliases              []\ncreation_time        2026-12-01T12:00:00.000000000Z\ndisabled             false\nid                   3b1f9c2e-7a4d-4e1b-9f0a-5c2d8e6b1a47\nname                 web-app\npolicies             []\n..."
+  },
+  "identity/entity-alias": {
+    why: "Links one login name from an auth method, such as a userpass username, to an existing entity. An operator runs it so that logins from two methods count as the same identity. The name must match the login name in that method.",
+    example: "vault write identity/entity-alias name=alice canonical_id=\"$ENTITY_ID\" mount_accessor=\"$USERPASS_ACCESSOR\"",
+    response: "Key             Value\n---             -----\ncanonical_id    3b1f9c2e-7a4d-4e1b-9f0a-5c2d8e6b1a47\ncreation_time   2026-12-01T12:05:00.000000000Z\nid              c4e0a1d7-2f6b-4b93-8e15-7a9d0c3f2e61\nmount_accessor  auth_userpass_8c1f2a7d\nmount_type      userpass\nname            alice\n..."
+  },
+  "auth": {
+    why: "This is the group of login methods. Use it to see which ways of logging in are turned on. An admin checks it first, before setting up an app or a person to log in.",
+    example: "vault auth list",
+    response: "Path          Type       Accessor                Description\n----          ----       --------                -----------\napprole/      approle    auth_approle_4f1c9a2e   n/a\ntoken/        token      auth_token_8b3d7e10     token based credentials\nuserpass/     userpass   auth_userpass_c95a0f6d  n/a"
+  },
+  "auth/approle": {
+    why: "AppRole is the login method for apps and machines. An admin turns it on once, before any app can log in. Each app then logs in with its role ID and secret ID.",
+    example: "vault auth enable approle",
+    response: "Success! Enabled approle auth method at: approle/"
+  },
+  "auth/approle/role": {
+    why: "Lists the AppRole roles that exist. An admin uses it to check which apps have a role. It does not show the settings of each role.",
+    example: "vault list auth/approle/role",
+    response: "Keys\n----\nweb"
+  },
+  "auth/approle/role/<name>": {
+    why: "Creates or changes one AppRole role, such as web. An admin sets which policies the app's token gets and how long the token lives. Do this before the app logs in for the first time.",
+    example: "vault write auth/approle/role/web token_policies=app-read token_ttl=1h",
+    response: "Success! Data written to: auth/approle/role/web"
+  },
+  "auth/approle/role/<name>/role-id": {
+    why: "Reads the role ID of one role. The admin or a setup script reads it once and stores it with the app. It works like a username, so it is not secret on its own.",
+    example: "vault read auth/approle/role/web/role-id",
+    response: "Key        Value\n---        -----\nrole_id    3a7f2c9e-41b8-4d6a-9f10-b2e5c8d7a1f4"
+  },
+  "auth/approle/role/<name>/secret-id": {
+    why: "Creates a new secret ID for one role. The admin or the deploy pipeline makes one for each deployment and gives it to the app. It works like a password, so keep it private.",
+    example: "vault write -f auth/approle/role/web/secret-id",
+    response: "Key                   Value\n---                   -----\nsecret_id             6b1e9d4a-2c7f-48e0-a3d5-9f8c0b2e7a16\nsecret_id_accessor    0d5a8f3c-7e12-4b9a-8c60-1f4e2d9b7a35\nsecret_id_ttl         0s\nsecret_id_num_uses    0"
+  },
+  "auth/approle/login": {
+    why: "The app exchanges its role ID and secret ID for a token. The app calls this at startup, when it has no token yet. The token then lets it read its secrets.",
+    example: "vault write auth/approle/login role_id=$ROLE_ID secret_id=$SECRET_ID",
+    response: "Key                     Value\n---                     -----\ntoken                   hvs.EXAMPLEROOTTOKEN00000002...\ntoken_accessor          8c1f3a7d-52e0-4b6c-9d2a-e7f1b0c4a953\ntoken_duration          1h\ntoken_renewable         true\ntoken_policies          [\"app-read\" \"default\"]\nidentity_policies       []\npolicies                [\"app-read\" \"default\"]\ntoken_meta_role_name    web"
+  },
+  "auth/userpass": {
+    why: "Userpass is the login method for people, with a username and password stored in Vault. An admin turns it on when people need to log in with a password instead of an app login.",
+    example: "vault auth enable userpass",
+    response: "Success! Enabled userpass auth method at: userpass/"
+  },
+  "auth/userpass/users": {
+    why: "Lists the userpass usernames that exist. An admin uses it to check who can log in with a password.",
+    example: "vault list auth/userpass/users",
+    response: "Keys\n----\nalice"
+  },
+  "auth/userpass/users/<name>": {
+    why: "Creates or changes one userpass user, such as alice, with a password and policies. An admin does this when a person needs access. The person then logs in with the same name and password.",
+    example: "vault write auth/userpass/users/alice password=lab-pass-123 policies=app-read",
+    response: "Success! Data written to: auth/userpass/users/alice"
+  },
+  "auth/userpass/login": {
+    why: "A person logs in with a username and password and gets a token. The name goes after login/, so the call is auth/userpass/login/alice. The person runs it at the start of a session.",
+    example: "vault write auth/userpass/login/alice password=lab-pass-123",
+    response: "Key                  Value\n---                  -----\ntoken                hvs.EXAMPLEROOTTOKEN00000003...\ntoken_accessor       2e7b5c91-f048-4a3d-8e6b-d1a9c3f70b24\ntoken_duration       768h\ntoken_renewable      true\ntoken_policies       [\"app-read\" \"default\"]\nidentity_policies    []\npolicies             [\"app-read\" \"default\"]"
+  },
+  "auth/token": {
+    why: "Creates, looks up or revokes tokens directly, without an auth method. An admin or a person uses it in a lab to make a short token with chosen policies for a quick test.",
+    example: "vault token create -policy=app-read -ttl=1h",
+    response: "Key                  Value\n---                  -----\ntoken                hvs.EXAMPLEROOTTOKEN00000001...\ntoken_accessor       5a0d8e6f-3b17-4c9e-a2f8-7d4b1e9c0a68\ntoken_duration       1h\ntoken_renewable      true\ntoken_policies       [\"app-read\" \"default\"]\nidentity_policies    []\npolicies             [\"app-read\" \"default\"]"
+  },
+  "secret": {
+    why: "This is the KV version 2 secrets engine, mounted at secret/. Use it to keep static values, such as an app's database password. KV v2 puts data/ and metadata/ inside each path: the CLI adds them for you, but policies and raw API calls must include them. An operator or pipeline writes the secret, and the app reads it at start-up.",
+    example: "vault kv get secret/app/db",
+    response: "====== Secret Path ======\nsecret/data/app/db\n\n======= Metadata =======\nKey                Value\n---                -----\ncreated_time       2026-12-01T12:04:31.508271Z\ncustom_metadata    <nil>\ndeletion_time      n/a\ndestroyed          false\nversion            3\n\n====== Data ======\nKey         Value\n---         -----\npassword    Xq9-fake-pw-4Lm\nusername    app"
+  },
+  "secret/data": {
+    why: "This is where KV v2 keeps the actual values. The CLI adds data/ for you, so vault kv get secret/app/db reads secret/data/app/db. Raw API calls and policy paths must include data/ themselves, for example a policy rule on secret/data/app/*. This example is the raw call an app or script makes.",
+    example: "curl -s -H \"X-Vault-Token: $VAULT_TOKEN\" \"$VAULT_ADDR/v1/secret/data/app/db\"",
+    response: "{\"request_id\":\"3f2a9c1e-fake-0001\",\"data\":{\"data\":{\"password\":\"Xq9-fake-pw-4Lm\",\"username\":\"app\"},\"metadata\":{\"created_time\":\"2026-12-01T12:04:31.508271Z\",\"custom_metadata\":null,\"deletion_time\":\"\",\"destroyed\":false,\"version\":3}}}"
+  },
+  "secret/data/<name>": {
+    why: "One static secret, such as secret/app/db, written with vault kv put and read with vault kv get. Each write makes a new version, and the older versions stay until they are removed. An operator or pipeline writes it, and the app reads it through the data/ path.",
+    example: "vault kv put secret/app/db username=app password=lab-pass-1",
+    response: "======== Secret Path ========\nsecret/data/app/db\n\n======= Metadata =======\nKey                Value\n---                -----\ncreated_time       2026-12-01T12:10:02.114930Z\ncustom_metadata    <nil>\ndeletion_time      n/a\ndestroyed          false\nversion            4"
+  },
+  "secret/metadata": {
+    why: "Holds version info and settings for KV v2 secrets, such as the maximum number of versions to keep. The CLI adds metadata/ for vault kv metadata commands, but raw calls and policies must include metadata/ themselves. Operators use it for clean-up and audits; apps do not need it at run time.",
+    example: "curl -s -H \"X-Vault-Token: $VAULT_TOKEN\" \"$VAULT_ADDR/v1/secret/metadata/app/db\"",
+    response: "{\"request_id\":\"7b1d4e02-fake-0002\",\"data\":{\"cas_required\":false,\"created_time\":\"2026-12-01T12:00:11.402118Z\",\"current_version\":3,\"custom_metadata\":null,\"delete_version_after\":\"0s\",\"max_versions\":0,\"oldest_version\":0,\"updated_time\":\"2026-12-01T12:04:31.508271Z\",\"versions\":{\"1\":{\"created_time\":\"...\",\"deletion_time\":\"\",\"destroyed\":false},\"2\":{\"...\":\"...\"},\"3\":{\"...\":\"...\"}}}}"
+  },
+  "secret/metadata/<name>": {
+    why: "The version list and settings for one secret, such as secret/app/db. Use it to see which version is current or to limit how many versions are kept. An operator calls it during a clean-up or audit. The vault kv metadata get command reads the same data; the CLI adds metadata/ for you.",
+    example: "curl -s -H \"X-Vault-Token: $VAULT_TOKEN\" \"$VAULT_ADDR/v1/secret/metadata/app/db\"",
+    response: "{\"request_id\":\"7b1d4e02-fake-0002\",\"data\":{\"cas_required\":false,\"created_time\":\"2026-12-01T12:00:11.402118Z\",\"current_version\":3,\"custom_metadata\":null,\"delete_version_after\":\"0s\",\"max_versions\":0,\"oldest_version\":0,\"updated_time\":\"2026-12-01T12:04:31.508271Z\",\"versions\":{\"1\":{\"created_time\":\"...\",\"deletion_time\":\"\",\"destroyed\":false},\"2\":{\"...\":\"...\"},\"3\":{\"...\":\"...\"}}}}"
+  },
+  "database": {
+    why: "This is the database secrets engine, mounted at database/. It makes short-lived database logins on request, so apps never keep a long-lived password. An operator enables it once, then sets up connections and roles under it. Apps only call database/creds/<name>.",
+    example: "",
+    response: ""
+  },
+  "database/config": {
+    why: "Groups the connection settings for each database that Vault manages. Vault uses its own admin connection here to create and drop logins. An operator sets this up once, before any database role exists.",
+    example: "",
+    response: ""
+  },
+  "database/config/<name>": {
+    why: "Connection settings for one database, such as pg. An operator writes it when they connect Vault to the database, and reads it to check the settings. Vault uses this connection each time it creates a login from a database role.",
+    example: "vault read database/config/pg",
+    response: "Key                     Value\n---                     -----\nallowed_roles           [app]\nconnection_details      map[connection_url:postgresql://{{username}}:{{password}}@127.0.0.1:5432/appdb?sslmode=disable username:vault]\nplugin_name             postgresql-database-plugin\n..."
+  },
+  "database/roles": {
+    why: "Lists the database roles. Each database role holds the SQL that creates and drops logins, plus how long they last. An operator checks this list to see which roles exist before an app asks for credentials.",
+    example: "vault list database/roles",
+    response: "Keys\n----\napp"
+  },
+  "database/roles/<name>": {
+    why: "One database role, such as app. It sets the SQL that creates the login and its default and maximum TTL. An operator defines it once, and every read of database/creds/app uses it to make a new login.",
+    example: "vault read database/roles/app",
+    response: "Key                      Value\n---                      -----\ndb_name                  pg\ncreation_statements      [CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";]\ndefault_ttl              1h\nmax_ttl                  24h\nrevocation_statements    []\n..."
+  },
+  "database/creds": {
+    why: "Groups the credential paths. Each read under creds/ makes a new database login with a lease. Apps call this group indirectly through a named database role, so the path itself has no response.",
+    example: "",
+    response: ""
+  },
+  "database/creds/<name>": {
+    why: "The call an app makes to get a database login, such as database/creds/app. Each call returns a new username and password with a lease. When the lease ends, Vault drops the login, so the app keeps the lease_id to renew it or revoke it early.",
+    example: "vault read database/creds/app",
+    response: "Key                Value\n---                -----\nlease_id           database/creds/app/Y2Vybb3ZCs8bf0-fake\nlease_duration     1h\nlease_renewable    true\npassword           A1b-fake-password-Zq\nusername           v-token-app-fakeXy12"
+  },
+  "pki": {
+    why: "Turn on the PKI secrets engine at pki/ so Vault can issue certificates. An operator runs this once, before anything else in the PKI workflow.",
+    example: "vault secrets enable pki",
+    response: "Success! Enabled the pki secrets engine at: pki/"
+  },
+  "pki/roles": {
+    why: "Lists the certificate roles on the PKI engine. An operator checks this to see which rule sets exist before a service asks for a certificate.",
+    example: "vault list pki/roles",
+    response: "Keys\n----\nweb-server"
+  },
+  "pki/roles/<name>": {
+    why: "Creates or changes a certificate role, which sets the rules for what it may issue: allowed domains, subdomains and maximum lifetime. An operator writes it once during setup, and a role must exist before any issue call can succeed.",
+    example: "vault write pki/roles/web-server allowed_domains=example.com allow_subdomains=true max_ttl=72h",
+    response: "Success! Data written to: pki/roles/web-server"
+  },
+  "pki/issue": {
+    why: "Prefix for the issue call. The part after issue/ names the role that sets the rules for the new certificate.",
+    example: "",
+    response: ""
+  },
+  "pki/issue/<role>": {
+    why: "Asks Vault for a new certificate that matches a role's rules. A web server or deploy job calls this when it needs a certificate, and it gets a new one on every call along with its private key.",
+    example: "vault write pki/issue/web-server common_name=app.example.com",
+    response: "Key                Value\n---                -----\nca_chain           [-----BEGIN CERTIFICATE-----\\n...]\ncertificate        -----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\nexpiration         1764594000\nissuing_ca         -----BEGIN CERTIFICATE-----\\n...\nprivate_key        -----BEGIN RSA PRIVATE KEY-----\\n...\nprivate_key_type   rsa\nserial_number      3a:f1:...:9c"
+  },
+  "aws": {
+    why: "Turn on the AWS secrets engine at aws/ so Vault can create temporary AWS keys. An operator runs this once during setup, before any role is defined.",
+    example: "vault secrets enable aws",
+    response: "Success! Enabled the aws secrets engine at: aws/"
+  },
+  "aws/roles": {
+    why: "Lists the AWS roles on the AWS engine. An operator checks this to see which sets of IAM permissions are available before a deploy job asks for keys.",
+    example: "vault list aws/roles",
+    response: "Keys\n----\ndeploy"
+  },
+  "aws/roles/<name>": {
+    why: "Defines an AWS role: the IAM policy or policies that temporary keys receive. An operator sets it up once, and the deploy job's credentials come from it later.",
+    example: "vault read aws/roles/deploy",
+    response: "Key                Value\n---                -----\ncredential_types   [iam_user]\npolicy_arns        [arn:aws:iam::aws:policy/ReadOnlyAccess]\nrole_arns          []\n..."
+  },
+  "aws/creds": {
+    why: "Prefix for the creds call. The part after creds/ names the AWS role that sets which policies the new keys get.",
+    example: "",
+    response: ""
+  },
+  "aws/creds/<name>": {
+    why: "Creates temporary AWS keys for a role, with a lease. A deploy job calls this at the start of a run, uses the keys, and the keys expire when the lease ends.",
+    example: "vault read aws/creds/deploy",
+    response: "Key                Value\n---                -----\nlease_id           aws/creds/deploy/Ab3xYz9Qw...\nlease_duration     1h\nlease_renewable    false\naccess_key         AKIA...\nsecret_key         wJalrXUtnFEMI/K7MDENG/bPxRfiCY...\nsecurity_token     <nil>"
+  }
+};
+
 const detail = document.getElementById("detail");
 const nodeButtons = [];
 
@@ -791,9 +1016,24 @@ function showNode(node, button) {
     ? el("ul", { class: "cmd-list" }, ...node.cli.map((c) => el("li", null, codeBlock(c))))
     : el("p", { class: "muted" }, "No direct CLI. This is a grouping; pick a child.");
 
+  const sample = NODE_EXAMPLES[node.path];
+  const sampleParts = [];
+  if (sample) {
+    sampleParts.push(el("h4", null, "Why / when"), el("p", null, sample.why));
+    if (sample.example) sampleParts.push(el("h4", null, "Example"), codeBlock(sample.example));
+    if (sample.response) {
+      sampleParts.push(
+        el("h4", null, "Expected response"),
+        codeBlock(sample.response),
+        el("p", { class: "muted" }, "Output is abridged; yours will have different ids, tokens and times.")
+      );
+    }
+  }
+
   detail.replaceChildren(
     el("h2", null, el("code", null, node.path + (node.kids ? "/" : ""))),
     el("p", null, node.what),
+    ...sampleParts,
     el("h4", null, "CLI"),
     cmds,
     el("h4", null, "API path"),
