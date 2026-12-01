@@ -32,7 +32,6 @@
       --api: #f0b35c;
       --name: #6ee7a0;
     }
-    .node[aria-pressed="true"], .concept-btn[aria-pressed="true"] { color: #0e1118; }
   }
   * { box-sizing: border-box; }
   body {
@@ -149,7 +148,12 @@
   .concept-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
   .concept-btn .concept-sub { display: block; font-size: .85rem; color: var(--muted); }
   .concept-btn[aria-pressed="true"] .concept-sub { color: inherit; opacity: .9; }
-  #concept-detail h4:first-of-type { margin-top: .6rem; }
+  #concept-detail h3 { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 1rem 0 .3rem; }
+  #concept-detail h3:first-of-type { margin-top: .6rem; }
+  @media (prefers-color-scheme: dark) {
+    .node[aria-pressed="true"], .concept-btn[aria-pressed="true"] { color: #0e1118; }
+    .concept-btn[aria-pressed="true"] .concept-sub { color: #0e1118; opacity: .8; }
+  }
 
   footer { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; padding-bottom: 2rem; color: var(--muted); font-size: .9rem; }
 </style>
@@ -998,6 +1002,9 @@ path "secret/data/app" {
 path "secret/data/app/*" {
   capabilities = ["read"]
 }
+path "secret/metadata/" {
+  capabilities = ["list"]
+}
 path "secret/metadata/app" {
   capabilities = ["read", "list"]
 }
@@ -1030,7 +1037,7 @@ vault token lookup                         # policies on your token
 vault token capabilities secret/data/app   # what your token may do here` }
       ],
       gotcha: [
-        "A path with no matching rule is denied, and `deny` wins over every other rule. The most common miss is a KV v2 rule written as `secret/app/*`. Requests go to `secret/data/app`, so the rule must include `data/` (and `metadata/` for listing)."
+        "A path with no matching rule is denied, and `deny` wins over every other rule. The most common miss is a KV v2 rule written as `secret/app/*`. Requests go to `secret/data/app`, so the rule must include `data/`. Listing uses `metadata/`: `vault kv list secret/` needs `list` on `secret/metadata/`, not on `secret/metadata/app`."
       ]
     }
   },
@@ -1124,7 +1131,7 @@ vault token revoke <token>      # or: vault token revoke -self` },
         "A token can only give child tokens policies it holds itself. Root is the exception."
       ],
       know: [
-        "Ask the token endpoint what it accepts. The `-policy` flag sets the `policies` field:",
+        "Ask the token path (`auth/token/create`) what it accepts. The `-policy` flag sets the `policies` field:",
         { code: `vault path-help auth/token/create
 vault token create -policy=app-read -output-curl-string` },
         "The parameters section lists fields such as `policies`, `ttl` and `no_parent`."
@@ -1197,7 +1204,7 @@ vault list identity/group/name` }
     summary: "Secrets made on each read, and expired",
     sections: {
       what: [
-        "A dynamic secret is made when you read it, from a role. The database engine creates a new database user on each read, and nothing is stored.",
+        "A dynamic secret is made when you read it, from a database role (`database/roles/<name>`). The database engine creates a new database user on each read, and nothing is stored.",
         "Each dynamic secret has a lease, a time limit. When it ends, Vault revokes what it made. You can renew a renewable lease, or revoke one early.",
         "A static KV secret, like `secret/app`, has no lease. Vault returns the same stored value each time."
       ],
@@ -1218,7 +1225,7 @@ vault read database/creds/app` },
         { code: `vault plugin list database
 vault path-help database/config/app-db
 vault path-help database/roles/app` },
-        "Use a name from the first list as `plugin_name`. The role fields, such as `db_name`, `creation_statements` and `default_ttl`, appear in the role's path help."
+        "Use a name from the first list as `plugin_name`. The role fields, such as `db_name`, `creation_statements` and `default_ttl`, appear in the path help for `database/roles/app`."
       ],
       used: [
         "Apps read `database/creds/<role>`. The token's policy must allow `read` on that path:",
@@ -1264,7 +1271,7 @@ function showConcept(index) {
   conceptDetail.replaceChildren(
     el("h2", null, concept.title),
     ...CONCEPT_SECTIONS.flatMap(([key, heading]) => [
-      el("h4", null, heading),
+      el("h3", null, heading),
       ...renderBlocks(concept.sections[key])
     ])
   );
