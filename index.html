@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault paths, mapped</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1d2433;
+    --muted: #5b6475;
+    --card: #f5f7fb;
+    --border: #d8dde8;
+    --accent: #1d4ed8;
+    --focus: #f59e0b;
+    --code-bg: #eef1f6;
+    --mount: #1d4ed8;
+    --api: #b45309;
+    --name: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171f;
+      --fg: #e6e9f0;
+      --muted: #9aa3b5;
+      --card: #1d2230;
+      --border: #2e3446;
+      --accent: #7aa7ff;
+      --focus: #fbbf24;
+      --code-bg: #0e1118;
+      --mount: #7aa7ff;
+      --api: #f0b35c;
+      --name: #6ee7a0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  main, header, footer { max-width: 1040px; margin: 0 auto; padding: 0 1rem; }
+  header { padding-top: 1.5rem; }
+  h1 { margin: 0 0 .25rem; font-size: 1.7rem; }
+  h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+  h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
+  h4 { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 1rem 0 .3rem; }
+  p { margin: .4rem 0; }
+  .lead { color: var(--muted); margin: 0 0 1rem; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  code { background: var(--code-bg); padding: .05em .3em; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: .6rem .8rem; border-radius: 6px; overflow-x: auto; margin: .4rem 0; white-space: pre-wrap; }
+  pre code { background: none; padding: 0; }
+  .formula {
+    display: inline-block; font-size: 1.05rem; padding: .5rem .8rem; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--card);
+  }
+  .seg-mount { color: var(--mount); font-weight: 700; }
+  .seg-api { color: var(--api); font-weight: 700; }
+  .seg-name { color: var(--name); font-weight: 700; }
+
+  /* Tabs */
+  .tabs { display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--border); margin-top: 1.25rem; }
+  .tab {
+    font: inherit; background: none; border: 1px solid transparent; border-bottom: none;
+    padding: .5rem .9rem; border-radius: 6px 6px 0 0; color: var(--muted); cursor: pointer;
+  }
+  .tab[aria-selected="true"] { color: var(--fg); border-color: var(--border); background: var(--card); font-weight: 600; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .panel { padding: 1rem 0 2rem; }
+  .panel[hidden] { display: none; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: .9rem 1rem; }
+  .callout { border-left: 4px solid var(--accent); padding: .4rem .8rem; background: var(--card); border-radius: 0 6px 6px 0; margin: .8rem 0; }
+  .muted { color: var(--muted); }
+
+  /* View 1: tree */
+  .split { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 1rem; align-items: start; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+  .tree, .tree ul { list-style: none; margin: 0; padding-left: 1.1rem; }
+  .tree { padding-left: 0; }
+  .tree li { margin: .1rem 0; }
+  .node {
+    font: .92rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: none; border: 1px solid transparent;
+    color: var(--fg); padding: .2rem .45rem; border-radius: 5px; cursor: pointer; text-align: left;
+  }
+  .node:hover { border-color: var(--border); }
+  .node[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .node.mount-root { font-weight: 700; }
+  .tree-wrap { max-height: 70vh; overflow: auto; }
+  #detail h2 code { font-size: 1.05rem; }
+  .cmd-list { margin: 0; padding: 0; list-style: none; }
+  .cmd-list li { margin: .3rem 0; }
+
+  .splitter-box { margin-top: 1.5rem; }
+  .splitter-box input {
+    width: 100%; font: .95rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: .5rem .6rem;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg);
+  }
+  .legend span { margin-right: 1rem; }
+  .split-out { margin-top: .6rem; }
+  .split-out ul { padding-left: 1.2rem; margin: .3rem 0; }
+
+  /* View 2: mount map */
+  .columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+  @media (max-width: 800px) { .columns { grid-template-columns: 1fr; } }
+  .columns ul { padding-left: 1rem; margin: .4rem 0; }
+  .columns li { margin: .25rem 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: .4rem; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: .5rem .5rem; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
+  .table-wrap { overflow-x: auto; }
+
+  /* View 3: flow */
+  .flow { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; align-items: stretch; }
+  .flow li { position: relative; display: flex; }
+  .flow li:not(:last-child)::after {
+    content: "\2192"; position: absolute; right: -0.95rem; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: 1.2rem;
+  }
+  .step {
+    font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--border);
+    border-radius: 8px; padding: .5rem .7rem; cursor: pointer; min-width: 120px; text-align: left;
+  }
+  .step .n { display: block; font-size: .75rem; color: var(--muted); }
+  .step[aria-pressed="true"] { border-color: var(--accent); }
+  .flow-detail { margin-top: 1rem; }
+  .policy-box { margin-top: 1.2rem; }
+  @media (max-width: 800px) { .flow li:not(:last-child)::after { content: none; } }
+
+  /* View 4: static vs dynamic */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  @media (max-width: 800px) { .compare { grid-template-columns: 1fr; } }
+  .compare h2 { margin-bottom: .2rem; }
+  .lease-box { margin-top: 1rem; }
+
+  footer { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; padding-bottom: 2rem; color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Vault paths, mapped</h1>
+  <p class="lead">A learner's map of how Vault paths, mounts, roles, identities, policies and secrets fit together.</p>
+  <p class="formula mono"><span class="seg-mount">&lt;mount&gt;</span>/<span class="seg-api">&lt;what the engine exposes&gt;</span>/<span class="seg-name">&lt;name&gt;</span></p>
+  <p class="muted">Every path has this shape. <code>vault read</code>, <code>vault write</code> and <code>vault kv get</code> all call the same HTTP API. Only the path changes.</p>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" id="tab-anatomy" aria-controls="view-anatomy" aria-selected="true" tabindex="0">1. Path anatomy</button>
+    <button class="tab" role="tab" id="tab-mounts" aria-controls="view-mounts" aria-selected="false" tabindex="-1">2. Mount map</button>
+    <button class="tab" role="tab" id="tab-flow" aria-controls="view-flow" aria-selected="false" tabindex="-1">3. Identity to access</button>
+    <button class="tab" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">4. Static vs dynamic</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- View 1: Path anatomy -->
+  <section class="panel" role="tabpanel" id="view-anatomy" aria-labelledby="tab-anatomy">
+    <p>Click a node to see what it is, the CLI commands that reach it, and the API path. The top level has three kinds of mount: <strong>sys/</strong> (Vault's admin API), <strong>auth/&lt;method&gt;/</strong> (identities) and everything else, which is a secrets engine.</p>
+    <div class="split">
+      <div class="tree-wrap card">
+        <div id="tree" aria-label="Path tree"></div>
+      </div>
+      <div class="card" id="detail" aria-live="polite"></div>
+    </div>
+
+    <div class="card splitter-box">
+      <h2>Split a path</h2>
+      <p class="muted">Type any path. The page guesses which part is the mount, the engine API and the name.</p>
+      <label for="splitter" class="muted">Path</label>
+      <input id="splitter" type="text" value="secret/data/app/config" spellcheck="false" autocomplete="off">
+      <p class="legend mono">
+        <span class="seg-mount">mount</span><span class="seg-api">engine API</span><span class="seg-name">name</span>
+      </p>
+      <div class="split-out" aria-live="polite">
+        <pre id="split-code"></pre>
+        <ul id="split-notes"></ul>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Enterprise/HCP only:</strong> namespaces prefix every path. <code>secret/data/app</code> in namespace <code>team-a</code> becomes <code>team-a/secret/data/app</code>. Set it with <code>-namespace=team-a</code> or <code>VAULT_NAMESPACE=team-a</code>. Open source Vault has no namespaces.
+    </div>
+  </section>
+
+  <!-- View 2: Mount map -->
+  <section class="panel" role="tabpanel" id="view-mounts" aria-labelledby="tab-mounts" hidden>
+    <h2>What lives under each top-level mount</h2>
+    <div class="columns" id="columns"></div>
+
+    <h2 style="margin-top:1.5rem">"Role" means different things</h2>
+    <p>A role is a named configuration stored at <code>&lt;mount&gt;/role(s)/&lt;name&gt;</code>. Its meaning depends on the mount it sits on. The word alone is not enough; always name the mount.</p>
+    <div class="table-wrap card">
+      <table>
+        <thead><tr><th>Path</th><th>Mount</th><th>What the role defines</th><th>Who uses it</th></tr></thead>
+        <tbody id="roles"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- View 3: Flow -->
+  <section class="panel" role="tabpanel" id="view-flow" aria-labelledby="tab-flow" hidden>
+    <p>Follow one request from the caller to the secret. Click a step to see what happens and a concrete example.</p>
+    <ol class="flow" id="flow" aria-label="Identity to access steps"></ol>
+    <div class="card flow-detail" id="flow-detail" aria-live="polite"></div>
+
+    <div class="card policy-box">
+      <h2>A small policy</h2>
+      <pre><code>path "secret/data/app/*" {
+  capabilities = ["read"]
+}</code></pre>
+      <p>Policies attach to <strong>tokens</strong>, never to secrets. The token's policies are checked against the request path on every call.</p>
+      <p>For KV v2, the policy path includes <code>data/</code>. The rule above covers reads of <code>secret/app/...</code> because the request really goes to <code>secret/data/app/...</code>. A rule written as <code>secret/app/*</code> would not match.</p>
+    </div>
+  </section>
+
+  <!-- View 4: Static vs dynamic -->
+  <section class="panel" role="tabpanel" id="view-compare" aria-labelledby="tab-compare" hidden>
+    <div class="compare">
+      <div class="card">
+        <h2>Static secret (KV v2)</h2>
+        <p class="muted">You store the value. Vault returns the same value each time.</p>
+        <h4>Commands</h4>
+        <pre><code>vault kv put secret/app username=app password=s3cret
+vault kv get secret/app</code></pre>
+        <h4>Output (trimmed)</h4>
+        <pre><code>======== Secret Path ========
+secret/data/app
+
+====== Data ======
+Key         Value
+---         -----
+password    s3cret
+username    app</code></pre>
+        <h4>What it means</h4>
+        <ul>
+          <li>The value does not change unless someone writes a new version.</li>
+          <li>There is no lease. Vault does not expire or revoke it.</li>
+          <li>Policy path: <code>secret/data/app</code>.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Dynamic secret (database)</h2>
+        <p class="muted">Vault creates a new database user on each read.</p>
+        <h4>Commands</h4>
+        <pre><code>vault secrets enable database
+vault write database/config/app-db plugin_name=postgresql-database-plugin \
+  connection_url="postgresql://{{username}}:{{password}}@db:5432/app" \
+  allowed_roles=app username=vault-admin password=...
+vault write database/roles/app db_name=app-db \
+  creation_statements=@creation.sql default_ttl=1h max_ttl=24h
+vault read database/creds/app</code></pre>
+        <h4>Output (trimmed)</h4>
+        <pre><code>Key                Value
+---                -----
+lease_id           database/creds/app/2fK9Xq...
+lease_duration     1h
+lease_renewable    true
+username           v-app-9Xq2Lm
+password           A1b2-c3d4-e5f6</code></pre>
+        <h4>What it means</h4>
+        <ul>
+          <li>Each read makes a new user. Nothing is stored.</li>
+          <li>The user expires after <code>lease_duration</code>. Vault drops it.</li>
+          <li>Policy path: <code>database/creds/app</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card lease-box">
+      <h2>Leases</h2>
+      <p>A lease is a time-limited right to use a dynamic secret or a token. When the lease ends, Vault revokes what it granted. Static KV secrets have no lease.</p>
+      <h4>Commands</h4>
+      <pre><code>vault lease renew database/creds/app/2fK9Xq...           # extend the lease if renewable
+vault lease revoke database/creds/app/2fK9Xq...          # end one user now
+vault lease revoke -prefix database/creds/app            # end all users from this role</code></pre>
+      <p class="muted">Use the <code>lease_id</code> as the path for renew and revoke. Tokens have leases too: <code>vault token lookup</code> shows their TTL.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>Written for a local dev server first: <code>vault server -dev</code>. Dev mode runs in memory, starts unsealed, prints a root token, and already mounts <code>secret/</code> as KV v2. Enable other engines and auth methods yourself, for example <code>vault secrets enable database</code> or <code>vault auth enable approle</code>. Enterprise and HCP differences, such as namespaces, are marked where they apply.</p>
+  <p>This page makes no network requests and needs no build step.</p>
+</footer>
+
+<script>
+"use strict";
+
+/* ---------- helpers ---------- */
+
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key === "class") node.className = value;
+    else node.setAttribute(key, value);
+  }
+  for (const kid of kids) {
+    if (kid == null) continue;
+    node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return node;
+}
+
+function codeBlock(text) {
+  return el("pre", null, el("code", null, text));
+}
+
+/* ---------- tabs ---------- */
+
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+function selectTab(tab) {
+  for (const t of tabs) {
+    const active = t === tab;
+    t.setAttribute("aria-selected", String(active));
+    t.tabIndex = active ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !active;
+  }
+  tab.focus();
+}
+
+tabs.forEach((tab, i) => {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    selectTab(tabs[(i + step + tabs.length) % tabs.length]);
+  });
+});
+
+/* ---------- View 1: path tree (data-driven) ---------- */
+
+// seg = one path segment; what = plain-English meaning; cli = commands that reach it;
+// api = HTTP method and path; kids = child nodes. Full paths are built at load time.
+const TREE = [
+  {
+    seg: "sys", what: "Vault's own admin API. Manages policies, mounts, auth methods, tokens and leases. It is not a secrets engine.",
+    cli: ["vault secrets list", "vault auth list", "vault policy list"], api: "/v1/sys/...",
+    kids: [
+      {
+        seg: "policies", what: "Policy management. Each named policy lives under acl/.",
+        cli: ["vault policy list"], api: "LIST /v1/sys/policies/acl",
+        kids: [
+          {
+            seg: "acl", what: "Access control list policies. Each child is one named policy.",
+            cli: ["vault policy list"], api: "LIST /v1/sys/policies/acl",
+            kids: [
+              {
+                seg: "<name>", what: "One policy: named rules that grant capabilities (read, create, update, delete, list) on paths. Attached to tokens.",
+                cli: ["vault policy write <name> policy.hcl", "vault policy read <name>", "vault policy delete <name>"],
+                api: "GET, PUT, DELETE /v1/sys/policies/acl/<name>"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        seg: "mounts", what: "Lists and changes where secrets engines are mounted.",
+        cli: ["vault secrets list", "vault secrets enable -path=database database"], api: "GET /v1/sys/mounts",
+      },
+      {
+        seg: "auth", what: "Lists and enables auth methods. Not the auth/ mounts themselves; those are the identities.",
+        cli: ["vault auth list", "vault auth enable approle"], api: "GET /v1/sys/auth",
+      },
+      {
+        seg: "leases", what: "Lease management for dynamic secrets and tokens: look up, renew and revoke.",
+        cli: ["vault lease renew <lease_id>", "vault lease revoke <lease_id>", "vault lease revoke -prefix database/creds/app"],
+        api: "PUT /v1/sys/leases/renew, PUT /v1/sys/leases/revoke",
+      }
+    ]
+  },
+  {
+    seg: "auth", what: "Auth methods. Each mount under auth/ is one way to log in. It checks who the caller is and issues a token.",
+    cli: ["vault auth list"], api: "/v1/auth/<method>/...",
+    kids: [
+      {
+        seg: "approle", what: "AppRole auth method, for apps and machines. Logs in with a role ID and a secret ID.",
+        cli: ["vault auth enable approle"], api: "/v1/auth/approle/...",
+        kids: [
+          {
+            seg: "role", what: "AppRole roles. Each role sets the policies and token settings for the apps that log in with it.",
+            cli: ["vault list auth/approle/role"], api: "LIST /v1/auth/approle/role",
+            kids: [
+              {
+                seg: "<name>", what: "One AppRole role. Sets which policies its tokens get and how long they live.",
+                cli: ["vault write auth/approle/role/<name> token_policies=<policy> token_ttl=1h", "vault read auth/approle/role/<name>"],
+                api: "GET, POST /v1/auth/approle/role/<name>",
+                kids: [
+                  {
+                    seg: "role-id", what: "The role ID. Not a secret on its own; it works like a username. Store it with the app.",
+                    cli: ["vault read auth/approle/role/<name>/role-id"], api: "GET /v1/auth/approle/role/<name>/role-id"
+                  },
+                  {
+                    seg: "secret-id", what: "A secret ID. Works like a password. Create one per deployment; it can have a TTL and a use limit.",
+                    cli: ["vault write -f auth/approle/role/<name>/secret-id"], api: "POST /v1/auth/approle/role/<name>/secret-id"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            seg: "login", what: "Exchanges role_id and secret_id for a token. The app calls this; it has no token yet.",
+            cli: ["vault write auth/approle/login role_id=<role_id> secret_id=<secret_id>"], api: "POST /v1/auth/approle/login"
+          }
+        ]
+      },
+      {
+        seg: "userpass", what: "Username and password login, for people. Users and passwords are stored in Vault.",
+        cli: ["vault auth enable userpass"], api: "/v1/auth/userpass/...",
+        kids: [
+          {
+            seg: "users", what: "The users list.",
+            cli: ["vault list auth/userpass/users"], api: "LIST /v1/auth/userpass/users",
+            kids: [
+              {
+                seg: "<name>", what: "One user, with a password and policies.",
+                cli: ["vault write auth/userpass/users/<name> password=<pw> policies=<policy>", "vault read auth/userpass/users/<name>"],
+                api: "GET, POST /v1/auth/userpass/users/<name>"
+              }
+            ]
+          },
+          {
+            seg: "login", what: "Logs a user in. The username goes after login/, as in auth/userpass/login/<name>. Returns a token.",
+            cli: ["vault login -method=userpass username=<name>", "vault write auth/userpass/login/<name> password=<pw>"],
+            api: "POST /v1/auth/userpass/login/<name>"
+          }
+        ]
+      },
+      {
+        seg: "token", what: "Token operations under auth/. Creates, looks up and revokes tokens.",
+        cli: ["vault token create", "vault token lookup"], api: "POST /v1/auth/token/create"
+      }
+    ]
+  },
+  {
+    seg: "secret", what: "KV secrets engine, version 2, mounted at secret/. Holds static secrets. The dev server mounts it for you.",
+    cli: ["vault kv put secret/app key=value", "vault kv get secret/app"], api: "/v1/secret/data/..., /v1/secret/metadata/...",
+    kids: [
+      {
+        seg: "data", what: "The secret values in KV v2. Every read and write goes here, even when you type secret/app. Policies must include data/.",
+        cli: ["vault kv get secret/app   (calls secret/data/app)"], api: "GET, POST /v1/secret/data/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "One static secret. Holds key/value pairs and keeps a version for each write.",
+            cli: ["vault kv put secret/<name> key=value", "vault kv get secret/<name>"], api: "GET, POST /v1/secret/data/<name>"
+          }
+        ]
+      },
+      {
+        seg: "metadata", what: "Settings and version info for a secret, such as the version count and how many versions to keep.",
+        cli: ["vault kv metadata get secret/<name>", "vault kv metadata put -max-versions=5 secret/<name>"],
+        api: "GET, POST /v1/secret/metadata/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "The metadata for one secret.",
+            cli: ["vault kv metadata get secret/<name>"], api: "GET /v1/secret/metadata/<name>"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    seg: "database", what: "Database secrets engine. Creates short-lived database users on request. These are dynamic secrets.",
+    cli: ["vault secrets enable database"], api: "/v1/database/...",
+    kids: [
+      {
+        seg: "config", what: "Connection settings for one database. Vault uses this admin connection to create users.",
+        cli: ["vault write database/config/<name> plugin_name=<plugin> connection_url=<url> allowed_roles=<role>"],
+        api: "POST /v1/database/config/<name>",
+        kids: [{ seg: "<name>", what: "Connection settings for one database.", cli: ["vault read database/config/<name>"], api: "GET /v1/database/config/<name>" }]
+      },
+      {
+        seg: "roles", what: "Database roles. Each one holds the SQL that creates and drops users, plus their TTLs. Not a login role.",
+        cli: ["vault list database/roles"], api: "LIST /v1/database/roles",
+        kids: [
+          {
+            seg: "<name>", what: "One database role. Defines what a new user may do and how long it lives.",
+            cli: ["vault write database/roles/<name> db_name=<config> creation_statements=@sql default_ttl=1h", "vault read database/roles/<name>"],
+            api: "GET, POST /v1/database/roles/<name>"
+          }
+        ]
+      },
+      {
+        seg: "creds", what: "Each read makes a new database user with a lease. This is a dynamic secret.",
+        cli: ["vault read database/creds/<name>"], api: "GET /v1/database/creds/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "Returns a username, password and lease_id. The user expires when the lease ends.",
+            cli: ["vault read database/creds/<name>"], api: "GET /v1/database/creds/<name>"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    seg: "pki", what: "PKI secrets engine. Issues X.509 certificates.",
+    cli: ["vault secrets enable pki"], api: "/v1/pki/...",
+    kids: [
+      {
+        seg: "roles", what: "Certificate roles. Limit what may be issued: allowed domains, max TTL. Not a login role.",
+        cli: ["vault list pki/roles"], api: "LIST /v1/pki/roles",
+        kids: [
+          {
+            seg: "<name>", what: "One certificate role.",
+            cli: ["vault write pki/roles/<name> allowed_domains=example.com allow_subdomains=true max_ttl=72h"],
+            api: "GET, POST /v1/pki/roles/<name>"
+          }
+        ]
+      },
+      {
+        seg: "issue", what: "Issues a certificate under a role. A new certificate on every call.",
+        cli: ["vault write pki/issue/<role> common_name=app.example.com"], api: "POST /v1/pki/issue/<role>",
+        kids: [
+          {
+            seg: "<role>", what: "Issues a certificate that matches this role's rules.",
+            cli: ["vault write pki/issue/<role> common_name=app.example.com"], api: "POST /v1/pki/issue/<role>"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    seg: "aws", what: "AWS secrets engine. Creates temporary AWS credentials. Dynamic, like database creds.",
+    cli: ["vault secrets enable aws"], api: "/v1/aws/...",
+    kids: [
+      {
+        seg: "roles", what: "AWS roles. Define the IAM policy used for the temporary keys.",
+        cli: ["vault list aws/roles"], api: "LIST /v1/aws/roles",
+        kids: [{ seg: "<name>", what: "One AWS role.", cli: ["vault read aws/roles/<name>"], api: "GET /v1/aws/roles/<name>" }]
+      },
+      {
+        seg: "creds", what: "Each read makes temporary AWS keys with a lease.",
+        cli: ["vault read aws/creds/<name>"], api: "GET /v1/aws/creds/<name>",
+        kids: [{ seg: "<name>", what: "Temporary AWS keys for this role.", cli: ["vault read aws/creds/<name>"], api: "GET /v1/aws/creds/<name>" }]
+      }
+    ]
+  },
+  {
+    seg: "identity", what: "Built-in identity store, like sys/. Not a secrets engine. Holds entities and aliases.",
+    cli: ["vault list identity/entity/id"], api: "/v1/identity/...",
+    kids: [
+      {
+        seg: "entity", what: "One record per person or machine. It groups all the aliases that belong to that identity.",
+        cli: ["vault list identity/entity/id", "vault read identity/entity/name/<name>"], api: "GET /v1/identity/entity/name/<name>"
+      },
+      {
+        seg: "entity-alias", what: "Links one login in one auth method (for example a userpass username) to an entity.",
+        cli: ["vault write identity/entity-alias name=<login> canonical_id=<entity_id> mount_accessor=<accessor>"],
+        api: "POST /v1/identity/entity-alias"
+      }
+    ]
+  }
+];
+
+const detail = document.getElementById("detail");
+const nodeButtons = [];
+
+function assignPaths(nodes, parentPath) {
+  for (const node of nodes) {
+    node.path = parentPath ? `${parentPath}/${node.seg}` : node.seg;
+    if (node.kids) assignPaths(node.kids, node.path);
+  }
+}
+
+function renderTree(nodes) {
+  const ul = el("ul", { role: "group" });
+  for (const node of nodes) {
+    const label = node.kids ? `${node.seg}/` : node.seg;
+    const button = el("button", { type: "button", class: "node", "aria-pressed": "false" }, label);
+    button.addEventListener("click", () => showNode(node, button));
+    nodeButtons.push(button);
+    const li = el("li", null, button);
+    if (node.kids) li.append(renderTree(node.kids));
+    ul.append(li);
+  }
+  return ul;
+}
+
+function showNode(node, button) {
+  for (const b of nodeButtons) b.setAttribute("aria-pressed", String(b === button));
+
+  const cmds = node.cli && node.cli.length
+    ? el("ul", { class: "cmd-list" }, ...node.cli.map((c) => el("li", null, codeBlock(c))))
+    : el("p", { class: "muted" }, "No direct CLI. This is a grouping; pick a child.");
+
+  detail.replaceChildren(
+    el("h2", null, el("code", null, node.path + (node.kids ? "/" : ""))),
+    el("p", null, node.what),
+    el("h4", null, "CLI"),
+    cmds,
+    el("h4", null, "API path"),
+    el("p", null, el("code", null, node.api || "(none)")),
+    el("p", { class: "muted" }, "The CLI and the API call the same path. Only the method and the path matter.")
+  );
+}
+
+function splitPath(raw) {
+  const segs = raw.trim().replace(/^v1\//, "").split("/").filter(Boolean);
+  if (segs.length === 0) return null;
+
+  const ENGINE_WORDS = new Set([
+    "data", "metadata", "delete", "undelete", "destroy", "config", "roles", "role", "creds", "issue",
+    "certs", "users", "login", "role-id", "secret-id", "acl", "policies", "mounts", "leases", "entity",
+    "entity-alias", "lookup", "revoke", "token", "create", "sign"
+  ]);
+
+  if (segs[0] === "sys" || segs[0] === "identity") {
+    const isSys = segs[0] === "sys";
+    return {
+      parts: [
+        { kind: "mount", text: `${segs[0]}/` },
+        segs[1] ? { kind: "api", text: segs[1] } : null,
+        segs.length > 2 ? { kind: "name", text: segs.slice(2).join("/") } : null
+      ].filter(Boolean),
+      notes: [
+        isSys
+          ? "sys/ is Vault's admin API (policies, mounts, auth, leases), not a secrets engine."
+          : "identity/ is built in, like sys/. It holds entities and aliases.",
+        segs[1] ? `"${segs[1]}" is the part of the admin API being called.` : "No API part after the mount."
+      ]
+    };
+  }
+
+  if (segs[0] === "auth") {
+    const method = segs[1] ? `auth/${segs[1]}/` : "auth/";
+    return {
+      parts: [
+        { kind: "mount", text: method },
+        segs[2] ? { kind: "api", text: segs[2] } : null,
+        segs.length > 3 ? { kind: "name", text: segs.slice(3).join("/") } : null
+      ].filter(Boolean),
+      notes: [
+        `auth/ marks an auth method. "${segs[1] || "?"}" is the method, so the path is a login identity or its config.`,
+        segs[2] ? `"${segs[2]}" is the part of the method's API. The rest is the name (user, role, etc.).` : "No API part after the method name."
+      ]
+    };
+  }
+
+  const mount = segs[0];
+  if (ENGINE_WORDS.has(segs[1])) {
+    return {
+      parts: [
+        { kind: "mount", text: `${mount}/` },
+        { kind: "api", text: segs[1] },
+        segs.length > 2 ? { kind: "name", text: segs.slice(2).join("/") } : null
+      ].filter(Boolean),
+      notes: [
+        `"${mount}" is the mount, so the engine is the one at ${mount}/.`,
+        `"${segs[1]}" is a known engine word: it is what the engine exposes.`,
+        segs.length > 2 ? "The rest is the name you chose." : "There is no name after the engine word."
+      ]
+    };
+  }
+
+  if (mount === "secret" && segs.length > 1) {
+    return {
+      parts: [
+        { kind: "mount", text: "secret/" },
+        { kind: "api", text: "data" },
+        { kind: "name", text: segs.slice(1).join("/") }
+      ],
+      notes: [
+        "secret/ is KV v2. Commands like vault kv get secret/app call secret/data/app for you.",
+        "The data/ part is added by Vault, not typed. Policies must include it.",
+        "Guess: the rest is the secret's name. Check with vault kv metadata get for the metadata path."
+      ]
+    };
+  }
+
+  return {
+    parts: [
+      { kind: "mount", text: `${mount}/` },
+      segs.length > 1 ? { kind: "name", text: segs.slice(1).join("/") } : null
+    ].filter(Boolean),
+    notes: [
+      `Guess: "${mount}" is the mount.`,
+      segs.length > 1
+        ? `No engine word after the mount, so the rest is treated as the name. The engine may need its own docs.`
+        : "Only a mount is given."
+    ]
+  };
+}
+
+const splitInput = document.getElementById("splitter");
+const splitCode = document.getElementById("split-code");
+const splitNotes = document.getElementById("split-notes");
+
+function renderSplit() {
+  const result = splitPath(splitInput.value);
+  if (!result) {
+    splitCode.textContent = "(type a path)";
+    splitNotes.replaceChildren();
+    return;
+  }
+  splitCode.replaceChildren(
+    ...result.parts.map((part) => el("span", { class: `seg-${part.kind}` }, part.text))
+  );
+  splitNotes.replaceChildren(...result.notes.map((n) => el("li", null, n)));
+}
+
+splitInput.addEventListener("input", renderSplit);
+
+/* ---------- View 2: mount map (data-driven) ---------- */
+
+const MOUNT_MAP = [
+  {
+    title: "sys/ (admin API)",
+    items: [
+      ["sys/policies/acl/<name>", "Policies"],
+      ["sys/mounts", "Enabled secrets engines"],
+      ["sys/auth", "Enabled auth methods"],
+      ["sys/leases", "Lease lookup, renew, revoke"],
+      ["identity/entity", "Entities (built in)"],
+      ["identity/entity-alias", "Aliases (built in)"]
+    ],
+    note: "Built into Vault. You never mount it."
+  },
+  {
+    title: "auth/<method>/ (identities)",
+    items: [
+      ["auth/approle/", "Apps and machines: role_id + secret_id"],
+      ["auth/userpass/", "People: username + password"],
+      ["auth/kubernetes/", "Pods: service account token (if enabled)"],
+      ["auth/token/", "Create, look up, revoke tokens"]
+    ],
+    note: "Each mount is one login method. Login returns a token."
+  },
+  {
+    title: "Secrets engines (everything else)",
+    items: [
+      ["secret/", "KV v2: static secrets"],
+      ["database/", "Dynamic database users"],
+      ["pki/", "X.509 certificates"],
+      ["aws/", "Temporary AWS keys"]
+    ],
+    note: "Mounted by you with vault secrets enable."
+  }
+];
+
+const ROLE_ROWS = [
+  ["auth/approle/role/<name>", "AppRole", "How an app logs in: which policies its token gets.", "The app, with role_id and secret_id."],
+  ["database/roles/<name>", "Database", "The SQL that creates a database user, and its TTL.", "Callers who read database/creds/<name>."],
+  ["aws/roles/<name>", "AWS", "The IAM policy behind temporary AWS keys.", "Callers who read aws/creds/<name>."],
+  ["auth/kubernetes/role/<name>", "Kubernetes", "Which service accounts and namespaces may log in, and with which policies.", "Pods that log in with their service account token."],
+  ["pki/roles/<name>", "PKI", "Limits on certificates: allowed domains, max TTL.", "Callers who issue via pki/issue/<name>."]
+];
+
+const columns = document.getElementById("columns");
+columns.replaceChildren(
+  ...MOUNT_MAP.map((col) =>
+    el("div", { class: "card" },
+      el("h2", null, col.title),
+      el("ul", null, ...col.items.map(([path, desc]) =>
+        el("li", null, el("code", null, path), ` ${desc}`)
+      )),
+      el("p", { class: "muted" }, col.note)
+    )
+  )
+);
+
+document.getElementById("roles").replaceChildren(
+  ...ROLE_ROWS.map(([path, mount, meaning, who]) =>
+    el("tr", null,
+      el("td", null, el("code", null, path)),
+      el("td", null, mount),
+      el("td", null, meaning),
+      el("td", null, who))
+  )
+);
+
+/* ---------- View 3: identity-to-access flow (data-driven) ---------- */
+
+const FLOW = [
+  {
+    name: "Caller",
+    what: "An app, person or script. It holds the credentials for one login identity, such as a role ID and a secret ID. It has no token yet.",
+    example: "export VAULT_ADDR='http://127.0.0.1:8200'\n# No token yet. The caller can only reach the login path.",
+    note: "Before login, the caller has no policies, so most paths are denied."
+  },
+  {
+    name: "Auth method (login)",
+    what: "The auth method checks the credentials and, if they are valid, issues a token. It is mounted under auth/<method>/.",
+    example: "vault write auth/approle/login role_id=<role-id> secret_id=<secret-id>\n\n# Output includes:\n# token        hvs.CAESI...\n# token_policies  [app]",
+    note: "Login is a write to an auth path. The response carries the token."
+  },
+  {
+    name: "Alias",
+    what: "An alias links one login identity in one auth method to an entity. AppRole creates an alias for the role ID. Userpass uses the username.",
+    example: "vault auth list -detailed        # find the userpass accessor\nvault write identity/entity-alias name=alice \\\n  canonical_id=<entity_id> mount_accessor=<userpass_accessor>",
+    note: "Two aliases can point to one entity, so one person can log in with two methods."
+  },
+  {
+    name: "Entity",
+    what: "The single record for one person or machine. All of its aliases point to it. Entities can carry policies, which are copied into the token at login.",
+    example: "vault read identity/entity/name/alice",
+    note: "Entities live under identity/. You manage them there, not under auth/."
+  },
+  {
+    name: "Token",
+    what: "The credential the caller sends on every request, in the X-Vault-Token header or the VAULT_TOKEN variable. It carries policies and a lease.",
+    example: "vault token lookup\n# Shows policies, ttl and expire_time for this token.",
+    note: "Tokens have leases. When the lease ends, the token stops working."
+  },
+  {
+    name: "Policies",
+    what: "Named rules that list paths and capabilities. They are attached to the token, not to a secret. The example is on the policy panel below.",
+    example: "vault policy write app app-policy.hcl\nvault write auth/approle/role/app token_policies=app",
+    note: "If you change a policy, tokens that already have it see the change on their next request."
+  },
+  {
+    name: "Allowed paths",
+    what: "Vault compares the request path with the token's rules. A rule that matches the path and capability allows the request. Anything else is permission denied.",
+    example: "vault token capabilities secret/data/app/config\n# read",
+    note: "secret/app/* would not match a KV v2 read. Requests go to secret/data/app/config, so the rule needs data/."
+  },
+  {
+    name: "Secret / engine",
+    what: "Once the policy check passes, the engine handles the request. It returns a static value, or creates a dynamic secret with a lease.",
+    example: "vault kv get secret/app/config\n# Sent to secret/data/app/config, which the policy allows.",
+    note: "The engine only runs after the policy check passes."
+  }
+];
+
+const flowList = document.getElementById("flow");
+const flowDetail = document.getElementById("flow-detail");
+const flowButtons = [];
+
+function showFlowStep(index, button) {
+  const step = FLOW[index];
+  for (const b of flowButtons) b.setAttribute("aria-pressed", String(b === button));
+  flowDetail.replaceChildren(
+    el("h2", null, `${index + 1}. ${step.name}`),
+    el("p", null, step.what),
+    el("h4", null, "Example"),
+    codeBlock(step.example),
+    el("p", { class: "muted" }, step.note)
+  );
+}
+
+FLOW.forEach((step, index) => {
+  const button = el("button", { type: "button", class: "step", "aria-pressed": "false" },
+    el("span", { class: "n" }, `Step ${index + 1}`),
+    step.name
+  );
+  button.addEventListener("click", () => showFlowStep(index, button));
+  flowButtons.push(button);
+  flowList.append(el("li", null, button));
+});
+
+/* ---------- init ---------- */
+
+assignPaths(TREE, "");
+document.getElementById("tree").append(renderTree(TREE));
+showNode(TREE[0], nodeButtons[0]);
+renderSplit();
+showFlowStep(0, flowButtons[0]);
+</script>
+</body>
+</html>
