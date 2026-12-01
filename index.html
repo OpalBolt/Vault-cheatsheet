@@ -834,7 +834,7 @@ const NODE_EXAMPLES = {
     response: "Key                     Value\n---                     -----\nsecret_id               6b1e9d4a-2c7f-48e0-a3d5-9f8c0b2e7a16\nsecret_id_accessor      0d5a8f3c-7e12-4b9a-8c60-1f4e2d9b7a35\nsecret_id_num_uses      0\nsecret_id_ttl           0s"
   },
   "sys/wrapping/lookup": {
-    why: "Checks a wrapping token without using it. It shows the path that created the wrapped response and when it was created, so the receiver can confirm the secret came from the expected role before it unwraps.",
+    why: "Checks a wrapping token without using it. It shows the path that created the wrapped response and when it was created, so the receiver can confirm the secret came from the expected path, such as auth/approle/role/web/secret-id, before it unwraps.",
     example: "vault write sys/wrapping/lookup token=$WRAP_TOKEN",
     response: "Key                  Value\n---                  -----\ncreation_path        auth/approle/role/web/secret-id\ncreation_time        2026-12-01T12:20:00.000000000Z\ncreation_ttl         1m0s"
   },
