@@ -805,12 +805,12 @@ const NODE_EXAMPLES = {
   "identity/entity": {
     why: "Reads one entity, the single record for a person or app across all login methods. An operator uses it to see which login links and policies an entity has, for example when checking why a login gets certain access.",
     example: "vault read identity/entity/name/web-app",
-    response: "Key                  Value\n---                  -----\naliases              []\ncreation_time        2026-12-01T12:00:00.000000000Z\ndisabled             false\nid                   3b1f9c2e-7a4d-4e1b-9f0a-5c2d8e6b1a47\nname                 web-app\npolicies             []\n..."
+    response: "Key                  Value\n---                  -----\naliases              [map[id:c4e0a1d7-2f6b-4b93-8e15-7a9d0c3f2e61 mount_accessor:auth_approle_4f1c9a2e mount_path:approle/ mount_type:approle name:3a7f2c9e-41b8-4d6a-9f10-b2e5c8d7a1f4 ...]]\ncreation_time        2026-12-01T12:00:00.000000000Z\ndisabled             false\nid                   8d2a7b19-0c4e-4f3a-b2d1-9e8f7a6b5c4d\nmetadata             map[team:payments]\nname                 web-app\npolicies             []\n..."
   },
   "identity/entity-alias": {
     why: "Links one login name from an auth method, such as a userpass username, to an existing entity. An operator runs it so that logins from two methods count as the same identity. The name must match the login name in that method.",
-    example: "vault write identity/entity-alias name=alice canonical_id=\"$ENTITY_ID\" mount_accessor=\"$USERPASS_ACCESSOR\"",
-    response: "Key             Value\n---             -----\ncanonical_id    3b1f9c2e-7a4d-4e1b-9f0a-5c2d8e6b1a47\ncreation_time   2026-12-01T12:05:00.000000000Z\nid              c4e0a1d7-2f6b-4b93-8e15-7a9d0c3f2e61\nmount_accessor  auth_userpass_8c1f2a7d\nmount_type      userpass\nname            alice\n..."
+    example: "ALICE_ENTITY_ID=$(vault write -field=id identity/entity name=alice)\nvault write identity/entity-alias name=alice canonical_id=\"$ALICE_ENTITY_ID\" mount_accessor=\"$USERPASS_ACCESSOR\"",
+    response: "Key             Value\n---             -----\ncanonical_id    d8a2f0e1-5b3c-4e7a-9c21-0f6b8d4e2a17\ncreation_time   2026-12-01T12:05:00.000000000Z\nid              1e9b4c7a-3d2f-4a8e-b6c0-5f7a2d9e8b13\nmount_accessor  auth_userpass_c95a0f6d\nmount_type      userpass\nname            alice\n..."
   },
   "auth": {
     why: "This is the group of login methods. Use it to see which ways of logging in are turned on. An admin checks it first, before setting up an app or a person to log in.",
@@ -910,7 +910,7 @@ const NODE_EXAMPLES = {
   "database/config/<name>": {
     why: "Connection settings for one database, such as pg. An operator writes it when they connect Vault to the database, and reads it to check the settings. Vault uses this connection each time it creates a login from a database role.",
     example: "vault read database/config/pg",
-    response: "Key                     Value\n---                     -----\nallowed_roles           [app]\nconnection_details      map[connection_url:postgresql://{{username}}:{{password}}@127.0.0.1:5432/appdb?sslmode=disable username:vault]\nplugin_name             postgresql-database-plugin\n..."
+    response: "Key                     Value\n---                     -----\nallowed_roles           [app]\nconnection_details      map[connection_url:postgresql://{{username}}:{{password}}@127.0.0.1:5432/postgres?sslmode=disable username:postgres]\nplugin_name             postgresql-database-plugin\n..."
   },
   "database/roles": {
     why: "Lists the database roles. Each database role holds the SQL that creates and drops logins, plus how long they last. An operator checks this list to see which roles exist before an app asks for credentials.",
@@ -930,10 +930,10 @@ const NODE_EXAMPLES = {
   "database/creds/<name>": {
     why: "The call an app makes to get a database login, such as database/creds/app. Each call returns a new username and password with a lease. When the lease ends, Vault drops the login, so the app keeps the lease_id to renew it or revoke it early.",
     example: "vault read database/creds/app",
-    response: "Key                Value\n---                -----\nlease_id           database/creds/app/Y2Vybb3ZCs8bf0-fake\nlease_duration     1h\nlease_renewable    true\npassword           A1b-fake-password-Zq\nusername           v-token-app-fakeXy12"
+    response: "Key                Value\n---                -----\nlease_id           database/creds/app/Y2Vybb3ZCs8bf0-fake\nlease_duration     1h\nlease_renewable    true\npassword           A1b-fake-password-Zq\nusername           v-root-app-fakeXy12"
   },
   "pki": {
-    why: "Turn on the PKI secrets engine at pki/ so Vault can issue certificates. An operator runs this once, before anything else in the PKI workflow.",
+    why: "Turn on the PKI secrets engine at pki/ so Vault can issue certificates. An operator runs this once, then creates a root CA with `vault write -field=certificate pki/root/generate/internal common_name=example.com ttl=8760h`. Issuing fails until a CA exists.",
     example: "vault secrets enable pki",
     response: "Success! Enabled the pki secrets engine at: pki/"
   },
@@ -955,7 +955,7 @@ const NODE_EXAMPLES = {
   "pki/issue/<role>": {
     why: "Asks Vault for a new certificate that matches a role's rules. A web server or deploy job calls this when it needs a certificate, and it gets a new one on every call along with its private key.",
     example: "vault write pki/issue/web-server common_name=app.example.com",
-    response: "Key                Value\n---                -----\nca_chain           [-----BEGIN CERTIFICATE-----\\n...]\ncertificate        -----BEGIN CERTIFICATE-----\\n...\\n-----END CERTIFICATE-----\nexpiration         1764594000\nissuing_ca         -----BEGIN CERTIFICATE-----\\n...\nprivate_key        -----BEGIN RSA PRIVATE KEY-----\\n...\nprivate_key_type   rsa\nserial_number      3a:f1:...:9c"
+    response: "Key                Value\n---                -----\nca_chain           [-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----]\ncertificate        -----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\nexpiration         1796385600\nissuing_ca         -----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\nprivate_key        -----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----\nprivate_key_type   rsa\nserial_number      3a:f1:...:9c"
   },
   "aws": {
     why: "Turn on the AWS secrets engine at aws/ so Vault can create temporary AWS keys. An operator runs this once during setup, before any role is defined.",
