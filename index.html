@@ -126,7 +126,8 @@
   .step .n { display: block; font-size: .75rem; color: var(--muted); }
   .step[aria-pressed="true"] { border-color: var(--accent); }
   .flow-detail { margin-top: 1rem; }
-  .policy-box { margin-top: 1.2rem; }
+  .policy-box { margin-top: 1.2rem; transition: opacity .2s; }
+  .policy-box.is-dimmed { opacity: .55; }
   @media (max-width: 800px) { .flow li:not(:last-child)::after { content: none; } }
 
   /* View 4: static vs dynamic */
@@ -254,13 +255,9 @@ vault secrets enable -path=team-b kv-v2</code></pre>
     <ol class="flow" id="flow" aria-label="Identity to access steps"></ol>
     <div class="card flow-detail" id="flow-detail" aria-live="polite"></div>
 
-    <div class="card policy-box">
+    <div class="card policy-box" id="flow-policy-card">
       <h2>A small policy</h2>
-      <pre><code>path "secret/data/app/*" {
-  capabilities = ["read"]
-}</code></pre>
-      <p>Policies attach to <strong>tokens</strong>, never to secrets. The token's policies are checked against the request path on every call.</p>
-      <p>For KV v2, the policy path includes <code>data/</code>. The rule above covers reads of <code>secret/app/...</code> because the request really goes to <code>secret/data/app/...</code>. A rule written as <code>secret/app/*</code> would not match.</p>
+      <div id="flow-policy" aria-live="polite"></div>
     </div>
   </section>
 
@@ -896,55 +893,102 @@ const FLOW = [
     name: "Caller",
     what: "An app, person or script. It holds the credentials for one login identity, such as a role ID and a secret ID. It has no token yet.",
     example: "export VAULT_ADDR='http://127.0.0.1:8200'\n# No token yet. The caller can only reach the login path.",
-    note: "Before login, the caller has no policies, so most paths are denied."
+    note: "Before login, the caller has no policies, so most paths are denied.",
+    policy: { dim: true, note: "No policy applies yet: Vault does not know who you are until login finishes." }
   },
   {
     name: "Auth method (login)",
     what: "The auth method checks the credentials and, if they are valid, issues a token. It is mounted under auth/<method>/.",
     example: "vault write auth/approle/login role_id=<role-id> secret_id=<secret-id>\n\n# Output includes:\n# token        hvs.CAESI...\n# token_policies  [app]",
-    note: "Login is a write to an auth path. The response carries the token."
+    note: "Login is a write to an auth path. The response carries the token.",
+    policy: { dim: true, note: "No policy applies yet: no token exists until the login succeeds." }
   },
   {
     name: "Alias",
     what: "An alias links one login identity in one auth method to an entity. AppRole creates an alias for the role ID. Userpass uses the username.",
     example: "vault auth list -detailed        # find the userpass accessor\nvault write identity/entity-alias name=alice \\\n  canonical_id=<entity_id> mount_accessor=<userpass_accessor>",
-    note: "Two aliases can point to one entity, so one person can log in with two methods."
+    note: "Two aliases can point to one entity, so one person can log in with two methods.",
+    policy: { dim: true, note: "No policy applies yet: an alias only links a login identity to an entity." }
   },
   {
     name: "Entity",
     what: "The single record for one person or machine. All of its aliases point to it. Entities can carry policies, which are copied into the token at login.",
     example: "vault read identity/entity/name/alice",
-    note: "Entities live under identity/. You manage them there, not under auth/."
+    note: "Entities live under identity/. You manage them there, not under auth/.",
+    policy: { dim: true, note: "No policy applies yet: entity policies are copied into a token only when the login issues it." }
   },
   {
     name: "Token",
     what: "The credential the caller sends on every request, in the X-Vault-Token header or the VAULT_TOKEN variable. It carries policies and a lease.",
     example: "vault token lookup\n# Shows policies, ttl and expire_time for this token.",
-    note: "Tokens have leases. When the lease ends, the token stops working."
+    note: "Tokens have leases. When the lease ends, the token stops working.",
+    policy: {
+      parts: [
+        "The token carries policies. Check them with vault token lookup. This token has default and app-read:",
+        { code: 'vault token lookup\n# policies: ["default", "app-read"]' },
+        "The app-read policy lets the token read the KV v2 data path:",
+        { code: 'path "secret/data/app/*" {\n  capabilities = ["read"]\n}' }
+      ]
+    }
   },
   {
     name: "Policies",
     what: "Named rules that list paths and capabilities. They are attached to the token, not to a secret. The example is on the policy panel below.",
     example: "vault policy write app app-policy.hcl\nvault write auth/approle/role/app token_policies=app",
-    note: "If you change a policy, tokens that already have it see the change on their next request."
+    note: "If you change a policy, tokens that already have it see the change on their next request.",
+    policy: {
+      parts: [
+        "Vault matches each request path against the rules of every policy on the token. The Concepts tab also gives app-read read and list on secret/metadata/app and secret/metadata/app/*, for vault kv metadata get.",
+        { code: 'path "secret/data/app/*" {\n  capabilities = ["read"]\n}' },
+        "Policies attach to tokens, never to secrets. The token's policies are checked on every call."
+      ]
+    }
   },
   {
     name: "Allowed paths",
     what: "Vault compares the request path with the token's rules. A rule that matches the path and capability allows the request. Anything else is denied, and Vault returns `permission denied`.",
     example: "vault token capabilities secret/data/app/config\n# read",
-    note: "secret/app/* would not match a KV v2 read. Requests go to secret/data/app/config, so the rule needs data/."
+    note: "secret/app/* would not match a KV v2 read. Requests go to secret/data/app/config, so the rule needs data/.",
+    policy: {
+      parts: [
+        "Vault matches the request path, not the path you typed. KV v2 reads add data/ to the path.",
+        { code: '# Allowed\nvault kv get secret/app/db\n# sent as GET secret/data/app/db\n# matches secret/data/app/* -> allowed\n\n# Denied\nvault kv get secret/other\n# sent as GET secret/data/other\n# matches no rule -> denied, Vault returns "permission denied"' },
+        "A rule written as secret/app/* would not match, because the request path always contains data/. No matching rule means denied."
+      ]
+    }
   },
   {
     name: "Secret / engine",
     what: "Once the policy check passes, the engine handles the request. It returns a static value, or creates a dynamic secret with a lease.",
     example: "vault kv get secret/app/config\n# Sent to secret/data/app/config, which the policy allows.",
-    note: "The engine only runs after the policy check passes."
+    note: "The engine only runs after the policy check passes.",
+    policy: {
+      parts: [
+        "The policy check passed, so the engine handles the request and returns the value:",
+        { code: "vault kv get secret/app/db\n# ====== Data ======\n# Key         Value\n# password    s3cret" },
+        "Policies are never attached to secrets. The token's policies decided access; the secret has no rules of its own."
+      ]
+    }
   }
 ];
 
 const flowList = document.getElementById("flow");
 const flowDetail = document.getElementById("flow-detail");
 const flowButtons = [];
+const flowPolicy = document.getElementById("flow-policy");
+const flowPolicyCard = document.getElementById("flow-policy-card");
+
+// A policy is either { dim, note } before tokens exist, or { parts } where a string is a paragraph and { code } is a code block.
+function renderFlowPolicy(policy) {
+  flowPolicyCard.classList.toggle("is-dimmed", Boolean(policy.dim));
+  if (policy.dim) {
+    flowPolicy.replaceChildren(el("p", { class: "muted" }, policy.note));
+    return;
+  }
+  flowPolicy.replaceChildren(...policy.parts.map(part =>
+    typeof part === "string" ? el("p", null, part) : codeBlock(part.code)
+  ));
+}
 
 function showFlowStep(index, button) {
   const step = FLOW[index];
@@ -956,6 +1000,7 @@ function showFlowStep(index, button) {
     codeBlock(step.example),
     el("p", { class: "muted" }, step.note)
   );
+  renderFlowPolicy(step.policy);
 }
 
 FLOW.forEach((step, index) => {
@@ -967,6 +1012,8 @@ FLOW.forEach((step, index) => {
   flowButtons.push(button);
   flowList.append(el("li", null, button));
 });
+
+showFlowStep(0, flowButtons[0]);
 
 /* ---------- View 5: concepts & discovery (data-driven) ---------- */
 
