@@ -12,7 +12,7 @@
     --card: #f5f7fb;
     --border: #d8dde8;
     --accent: #1d4ed8;
-    --focus: #f59e0b;
+    --focus: #b45309;
     --code-bg: #eef1f6;
     --mount: #1d4ed8;
     --api: #b45309;
@@ -524,8 +524,37 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
+function markScrollable(pre) {
+  if (pre.scrollWidth > pre.clientWidth) pre.setAttribute("tabindex", "0");
+  else pre.removeAttribute("tabindex");
+}
+
+const scrollObserver = typeof ResizeObserver !== "undefined"
+  ? new ResizeObserver((entries) => entries.forEach((e) => markScrollable(e.target)))
+  : null;
+
+if (scrollObserver) {
+  new MutationObserver((records) => {
+    for (const rec of records) {
+      for (const node of rec.removedNodes) {
+        if (!(node instanceof Element) || node.isConnected) continue;
+        const pres = node.tagName === "PRE" ? [node] : [...node.querySelectorAll("pre")];
+        pres.forEach((pre) => scrollObserver.unobserve(pre));
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+} else {
+  window.addEventListener("resize", () => document.querySelectorAll("pre").forEach(markScrollable));
+}
+
+function trackPre(pre) {
+  if (scrollObserver) scrollObserver.observe(pre);
+  requestAnimationFrame(() => markScrollable(pre));
+  return pre;
+}
+
 function codeBlock(text) {
-  return el("pre", { tabindex: "0", "aria-label": "code block, scrollable" }, el("code", null, text));
+  return trackPre(el("pre", null, el("code", null, text)));
 }
 
 /* ---------- tabs ---------- */
@@ -2970,12 +2999,7 @@ function renderWalkthrough() {
 /* ---------- init ---------- */
 
 assignPaths(TREE, "");
-for (const pre of document.querySelectorAll("pre")) {
-  if (!pre.hasAttribute("tabindex")) {
-    pre.setAttribute("tabindex", "0");
-    pre.setAttribute("aria-label", "code block, scrollable");
-  }
-}
+document.querySelectorAll("pre").forEach(trackPre);
 (function indexNodes(nodes) {
   for (const node of nodes) {
     nodeByPath.set(node.path, node);
