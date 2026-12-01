@@ -276,16 +276,17 @@ vault kv get team-b/app/db    # password is bbb</code></pre>
 path "team-a/metadata/*" {
   capabilities = ["list"]
 }</code></pre>
-      <pre><code>vault policy write team-a-read team-a-read.hcl
-vault token create -policy=team-a-read
+      <p>Setting <code>VAULT_TOKEN</code> in front of a command overrides your root token for that one command only. Without it, the root token would read <code>team-b</code> too.</p>
+      <pre><code># Save the HCL block above as team-a-read.hcl, then:
+vault policy write team-a-read team-a-read.hcl
+TEAM_A_TOKEN=$(vault token create -policy=team-a-read -field=token)
 
-# With that token:
-vault kv get team-a/app/db    # works
-vault kv get team-b/app/db    # permission denied</code></pre>
+VAULT_TOKEN=$TEAM_A_TOKEN vault kv get team-a/app/db    # works
+VAULT_TOKEN=$TEAM_A_TOKEN vault kv get team-b/app/db    # permission denied</code></pre>
 
       <h4>Settings are per mount</h4>
       <pre><code>vault secrets list                                   # lists secret/, team-a/ and team-b/
-vault secrets tune -default-lease-ttl=1h team-a/     # setting on the whole mount
+vault secrets tune -description="Team A app secrets" team-a/   # shows in vault secrets list
 vault write team-a/config max_versions=5             # KV v2 setting, team-a only
 vault kv metadata put -max-versions=3 team-b/app/db  # setting on one secret</code></pre>
 
