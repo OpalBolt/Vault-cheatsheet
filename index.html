@@ -682,7 +682,7 @@ const TREE = [
     ]
   },
   {
-    seg: "database", what: "Database secrets engine. Creates short-lived database users on request. These are dynamic secrets.",
+    seg: "database", what: "Database secrets engine. Dynamic secrets (roles/ and creds/) create short-lived database users on request. Static roles (static-roles/ and static-creds/) keep one existing user and rotate its password.",
     cli: ["vault secrets enable database"], api: "/v1/database/...",
     kids: [
       {
@@ -703,12 +703,63 @@ const TREE = [
         ]
       },
       {
-        seg: "creds", what: "Each read makes a new database user with a lease. This is a dynamic secret.",
+        seg: "creds", what: "Dynamic: each read makes a new database user with a lease. The static counterpart is static-creds/, which returns the same user every time.",
         cli: ["vault read database/creds/<name>"], api: "GET /v1/database/creds/<name>",
         kids: [
           {
             seg: "<name>", what: "Returns a username, password and lease_id. The user expires when the lease ends.",
             cli: ["vault read database/creds/<name>"], api: "GET /v1/database/creds/<name>"
+          }
+        ]
+      },
+      {
+        seg: "rotate-root", what: "Rotates the password of the user Vault uses to reach the database, such as postgres. Vault sets a new random password that only Vault stores. The original password stops working, and nobody, including the admin, knows the new one.",
+        cli: ["vault write -f database/rotate-root/<name>"], api: "POST /v1/database/rotate-root/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "Rotates the root password for one connection. Works only if the plugin supports it. Cannot be undone from Vault, so keep a break-glass admin user in the database.",
+            cli: ["vault write -f database/rotate-root/<name>"], api: "POST /v1/database/rotate-root/<name>"
+          }
+        ]
+      },
+      {
+        seg: "static-roles", what: "Static roles. Each one points at an existing database user and rotates its password on a schedule. No new user is created and there is no lease.",
+        cli: ["vault list database/static-roles"], api: "LIST /v1/database/static-roles",
+        kids: [
+          {
+            seg: "<name>", what: "One static role. Names the existing user, the connection and the rotation period.",
+            cli: ["vault write database/static-roles/<name> db_name=<config> username=<db_user> rotation_period=24h", "vault read database/static-roles/<name>"],
+            api: "GET, POST, DELETE /v1/database/static-roles/<name>"
+          }
+        ]
+      },
+      {
+        seg: "static-creds", what: "Static: each read returns the same database user with its current password. The password changes at each rotation. No lease, so no lease_id.",
+        cli: ["vault read database/static-creds/<name>"], api: "GET /v1/database/static-creds/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "The current username and password of one static role's user, with the time of the last rotation.",
+            cli: ["vault read database/static-creds/<name>"], api: "GET /v1/database/static-creds/<name>"
+          }
+        ]
+      },
+      {
+        seg: "rotate-role", what: "Forces a rotation of a static role's password now, instead of waiting for its rotation_period.",
+        cli: ["vault write -f database/rotate-role/<name>"], api: "POST /v1/database/rotate-role/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "Rotates the password of one static role's user now.",
+            cli: ["vault write -f database/rotate-role/<name>"], api: "POST /v1/database/rotate-role/<name>"
+          }
+        ]
+      },
+      {
+        seg: "reset", what: "Closes and reopens Vault's connection to a database. Use it after a network change or a restarted database.",
+        cli: ["vault write -f database/reset/<name>"], api: "POST /v1/database/reset/<name>",
+        kids: [
+          {
+            seg: "<name>", what: "Closes and reopens the connection to one database, such as pg.",
+            cli: ["vault write -f database/reset/<name>"], api: "POST /v1/database/reset/<name>"
           }
         ]
       }
@@ -983,6 +1034,56 @@ const NODE_EXAMPLES = {
     example: "vault read database/creds/app",
     response: "Key                Value\n---                -----\nlease_id           database/creds/app/Y2Vybb3ZCs8bf0-fake\nlease_duration     1h\nlease_renewable    true\npassword           A1b-fake-password-Zq\nusername           v-root-app-fakeXy12"
   },
+  "database/rotate-root": {
+    why: "Groups the root rotation call. Add the connection name after it. Run the rotation once after setup in production, so the bootstrap password is no longer in use anywhere.",
+    example: "",
+    response: ""
+  },
+  "database/rotate-root/<name>": {
+    why: "Changes the password of the user Vault uses to reach one database, such as postgres for pg. Vault picks a new random password and keeps it itself. Afterwards nobody knows the root password, and the original one stops working. Use it once; the change cannot be undone from Vault, so keep a break-glass admin user in the database.",
+    example: "vault write -f database/rotate-root/pg",
+    response: "Success! Data written to: database/rotate-root/pg"
+  },
+  "database/static-roles": {
+    why: "Groups the static roles. A static role points at a database user that already exists and rotates its password on a schedule. Use it when apps must keep the same user. Creates no new users.",
+    example: "",
+    response: ""
+  },
+  "database/static-roles/<name>": {
+    why: "Defines a static role: the existing database user Vault manages, and how often its password changes. An operator creates it once; the rotation then runs by itself. The user must already exist in the database.",
+    example: "vault write database/static-roles/app-static db_name=pg username=appuser rotation_period=24h",
+    response: "Success! Data written to: database/static-roles/app-static"
+  },
+  "database/static-creds": {
+    why: "Groups the reads of static roles. Each read returns the same database user, with the password Vault last rotated. There is no lease, so the response has no lease_id.",
+    example: "",
+    response: ""
+  },
+  "database/static-creds/<name>": {
+    why: "Returns the current username and password for one static role's user. Apps read it and keep the same user. The password changes at each rotation, so an app must read again after a rotation.",
+    example: "vault read database/static-creds/app-static",
+    response: "Key                     Value\n---                     -----\nlast_vault_rotation     2026-12-01T12:00:00.123456+01:00\npassword                A1b-fake-password-Zq\nrotation_period         24h\nttl                     23h58m\nusername                appuser"
+  },
+  "database/rotate-role": {
+    why: "Groups the forced rotation calls for static roles. Add the static role name after it.",
+    example: "",
+    response: ""
+  },
+  "database/rotate-role/<name>": {
+    why: "Rotates one static role's password now, without waiting for its rotation_period. Use it after a suspected leak, or to check that the app reads the new password.",
+    example: "vault write -f database/rotate-role/app-static",
+    response: "Success! Data written to: database/rotate-role/app-static"
+  },
+  "database/reset": {
+    why: "Groups the connection reset calls. Add the connection name after it.",
+    example: "",
+    response: ""
+  },
+  "database/reset/<name>": {
+    why: "Closes and reopens Vault's connection to one database. Use it after a network change or a restarted database, when Vault still holds a dead connection.",
+    example: "vault write -f database/reset/pg",
+    response: "Success! Data written to: database/reset/pg"
+  },
   "pki": {
     why: "Turn on the PKI secrets engine at pki/ so Vault can issue certificates. An operator runs this once, then creates a root CA with `vault write -field=certificate pki/root/generate/internal common_name=example.com ttl=8760h`. Issuing fails until a CA exists.",
     example: "vault secrets enable pki",
@@ -1111,7 +1212,8 @@ function splitSegments(raw) {
   const ENGINE_WORDS = new Set([
     "data", "metadata", "delete", "undelete", "destroy", "config", "roles", "role", "creds", "issue",
     "certs", "users", "login", "role-id", "secret-id", "acl", "policies", "mounts", "leases", "entity",
-    "entity-alias", "lookup", "revoke", "token", "create", "sign"
+    "entity-alias", "lookup", "revoke", "token", "create", "sign", "rotate-root", "static-roles",
+    "static-creds", "rotate-role", "reset"
   ]);
 
   if (segs[0] === "sys" || segs[0] === "identity") {
@@ -1664,7 +1766,8 @@ vault list identity/group/name` }
       what: [
         "A dynamic secret is made when you read it, from a database role (`database/roles/<name>`). The database engine creates a new database user on each read, and nothing is stored.",
         "Each dynamic secret has a lease, a time limit. When it ends, Vault revokes what it made. You can renew a renewable lease, or revoke one early.",
-        "A static KV secret, like `secret/app`, has no lease. Vault returns the same stored value each time."
+        "A static KV secret, like `secret/app`, has no lease. Vault returns the same stored value each time.",
+        "Static roles are the database alternative to dynamic creds. `database/static-roles/<name>` points at an existing database user, and Vault rotates its password on a schedule. `database/static-creds/<name>` returns that same user with the current password, and has no lease."
       ],
       make: [
         "This needs a database Vault can reach. The config user must be allowed to create roles.",
@@ -1701,7 +1804,8 @@ vault lease revoke $LEASE_ID
 vault lease revoke -prefix database/creds/app     # every user made from this role` }
       ],
       gotcha: [
-        "Every read makes a new database user. An app that reads on each request floods the database with users. Read once, use the credentials, then renew the lease or read again before it ends."
+        "Every read makes a new database user. An app that reads on each request floods the database with users. Read once, use the credentials, then renew the lease or read again before it ends.",
+        "Static roles only manage users that already exist, so create the database user first. `vault write -f database/rotate-root/pg` cannot be undone: Vault keeps the new root password and nobody else knows it. Keep a break-glass admin user in the database before you rotate."
       ]
     }
   },
@@ -2094,7 +2198,7 @@ policies    [app-read]`,
     happened: [
       "Here the policy sits on the entity, not on one login. Vault adds entity policies to the token when it handles a request. The token's effective rights are the union of its own policies and the entity's policies.",
       "`app-read` is already on the token, so nothing new is allowed in this lab. The point is where the rule lives: any login linked to `web-app` gets the entity's policies.",
-      "This step switches back to root. Steps 11 and 12 need root, so stay on it."
+      "This step switches back to root. Steps 11 to 13 need root, so stay on it."
     ],
     check: `vault read -field=policies identity/entity/name/web-app   # expect: [app-read]`,
     anatomy: ["identity/entity"],
@@ -2137,6 +2241,23 @@ ttl          1h`,
     check: `vault list sys/leases/lookup/database/creds/app   # expect: the lease id from echo, or nothing if you revoked it`,
     anatomy: ["database/config/<name>", "database/roles/<name>", "database/creds/<name>", "sys/leases"],
     recap: { object: "Database connection, database role, dynamic secret and lease", path: "database/config/pg, database/roles/app, database/creds/app" }
+  },
+  {
+    title: "Rotate the root credential",
+    goal: "Optional. Let Vault replace the password it uses for postgres, so the bootstrap password in pgpass stops working. Skip it if you skipped step 11.",
+    commands: `export VAULT_TOKEN=root
+vault write -f database/rotate-root/pg`,
+    see: `Success! Data written to: database/rotate-root/pg`,
+    segments: [["mount", "database/"], ["api", "rotate-root/"], ["name", "pg"]],
+    happened: [
+      "Vault changes the password of the user in `database/config/pg`, which is `postgres`. It sets a new random value, stores it itself, and the old `pgpass` no longer works for that user.",
+      "Nobody knows the new password, including you. Vault is now the only holder. In production this is the point: the bootstrap password should not stay in a shell history.",
+      "Vault still reaches Postgres, because it used its own connection to make the change. Step 13 still works."
+    ],
+    note: "Warning: after this step, `vault write database/config/pg ... password=pgpass` fails. Changing the connection later needs a new password for `postgres`, which only Vault holds. Create a separate admin user in Postgres before you rotate in real use.",
+    check: `vault read -field=username database/creds/app   # expect: a new username, so Vault still connects`,
+    anatomy: ["database/rotate-root/<name>"],
+    recap: { object: "Root credential rotated by Vault (optional)", path: "database/rotate-root/pg" }
   },
   {
     title: "Clean up",
