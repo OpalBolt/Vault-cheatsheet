@@ -529,7 +529,7 @@ const TREE = [
       },
       {
         seg: "leases", what: "Lease management for dynamic secrets and tokens: look up, renew and revoke.",
-        cli: ["vault lease renew <lease_id>", "vault lease revoke <lease_id>", "vault lease revoke -prefix database/creds/app"],
+        cli: ["vault lease renew $LEASE_ID", "vault lease revoke $LEASE_ID", "vault lease revoke -prefix database/creds/app"],
         api: "PUT /v1/sys/leases/renew, PUT /v1/sys/leases/revoke",
       }
     ]
@@ -761,6 +761,17 @@ function showNode(node, button) {
 }
 
 function splitPath(raw) {
+  const result = splitSegments(raw);
+  if (result) {
+    // Every segment but the last ends in "/", so the segments join back into the typed path.
+    result.parts = result.parts.map((part, i) =>
+      i < result.parts.length - 1 ? { ...part, text: part.text.replace(/\/?$/, "/") } : part
+    );
+  }
+  return result;
+}
+
+function splitSegments(raw) {
   const segs = raw.trim().replace(/^v1\//, "").split("/").filter(Boolean);
   if (segs.length === 0) return null;
 
@@ -813,7 +824,7 @@ function splitPath(raw) {
       ],
       notes: [
         "secret/ is KV v2. Commands like vault kv get secret/app call secret/data/app for you.",
-        "The data/ part is added by Vault, not typed. Policies must include it.",
+        "Vault inserts the data/ part. You did not type it, so it is not in your input. Policies must include it.",
         "Guess: the rest is the secret's name. Check with vault kv metadata get for the metadata path."
       ]
     };
@@ -1107,7 +1118,7 @@ const CONCEPTS = [
         "A policy does nothing by itself. It takes effect when a token carries it."
       ],
       make: [
-        "Our running example is `secret/app`. The policy `app-read` lets a token read the values and read the metadata. A `*` only covers children, so the example also lists the exact path:",
+        "Our running example is `secret/app`. The policy `app-read` lets a token read the values, and list the top level and read the versions under `secret/metadata/app`. A `*` only covers children, so the example also lists the exact path:",
         { code: `cat > app.hcl <<'EOF'
 path "secret/data/app" {
   capabilities = ["read"]
@@ -1350,9 +1361,9 @@ vault path-help database/roles/app` },
       discover: [
         { code: `vault list database/roles
 vault list sys/leases/lookup/database/creds/app   # leases made from this role
-vault lease lookup <lease_id>
-vault lease renew <lease_id>
-vault lease revoke <lease_id>
+vault lease lookup $LEASE_ID
+vault lease renew $LEASE_ID
+vault lease revoke $LEASE_ID
 vault lease revoke -prefix database/creds/app     # every user made from this role` }
       ],
       gotcha: [
@@ -1530,7 +1541,7 @@ path "secret/data/app/db" {
     segments: [["mount", "sys/"], ["api", "policies/"], ["name", "acl/app-read"]],
     happened: [
       "The policy is stored at `sys/policies/acl/app-read`. `sys/` is the admin API, so policies have no mount of their own. The name is `app-read`.",
-      "The rules match the Policy concept on the Concepts tab: an exact rule for `secret/data/app`, and `/*` rules for everything under it. Read on `secret/metadata/` lets a token list.",
+      "The rules match the Policy concept on the Concepts tab: an exact rule for `secret/data/app`, and `/*` rules for everything under it. `list` on `secret/metadata/` lets a token list the top level. `read` and `list` on `secret/metadata/app` and below let it see versions.",
       "Policies attach to tokens, never to secrets. Nothing uses `app-read` yet. The read of `secret/data/app/db` matches the `/*` rule."
     ],
     check: `vault read sys/policies/acl/app-read   # expect: rules containing secret/data/app`,
@@ -1728,24 +1739,27 @@ vault write database/config/pg plugin_name=postgresql-database-plugin \\
 vault write database/roles/app db_name=pg \\
   creation_statements="CREATE ROLE \\"{{name}}\\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; GRANT SELECT ON ALL TABLES IN SCHEMA public TO \\"{{name}}\\";" \\
   default_ttl=1h max_ttl=24h
-vault read database/creds/app
-vault lease lookup <lease_id>
-vault lease revoke <lease_id>   # optional: ends this database user now`,
-    see: `Key                Value
----                -----
-lease_id           database/creds/app/Zr8cW1kQ...
-lease_duration     1h
-lease_renewable    true
-password           A1b2c3d4-e5f6-7890-abcd-ef1234567890
-username           v-root-app-Qm3s8xYt-1764590000`,
+LEASE_ID=$(vault read -field=lease_id database/creds/app)
+echo $LEASE_ID
+vault lease lookup $LEASE_ID
+vault lease revoke $LEASE_ID   # optional: ends this database user now`,
+    see: `database/creds/app/Zr8cW1kQ...
+
+Key          Value
+---          -----
+id           database/creds/app/Zr8cW1kQ...
+issue_time   2026-12-01T12:40:00+01:00
+expire_time  2026-12-01T13:40:00+01:00
+renewable    true
+ttl          1h`,
     segments: [["mount", "database/"], ["api", "creds/"], ["name", "app"]],
     happened: [
       "The mount is `database/`. `config/pg` holds the connection. Vault uses its admin user (`postgres`) to create new database users. `roles/app` is a database role, not the AppRole role. It holds the SQL that creates each user, and the TTLs.",
-      "`creds/app` is the dynamic secret. Each read makes a new user and returns a lease. The username holds the token's name (`root` here), the role name (`app`) and a random part.",
+      "`creds/app` is the dynamic secret. Each read makes a new user and returns a lease, a username and a password. This step keeps only the lease id, so it does not show the username or password. The username holds the token's name (`root` here), the role name (`app`) and a random part.",
       "The lease is the time limit. When it ends, Vault drops the user. For the app to read this path, its policy needs `read` on `database/creds/app`. `app-read` does not give that."
     ],
     note: "Each read makes a new database user. Do not read on every request in a real app.",
-    check: `vault list sys/leases/lookup/database/creds/app   # expect: the lease_id above, or nothing if you revoked it`,
+    check: `vault list sys/leases/lookup/database/creds/app   # expect: the lease id from echo, or nothing if you revoked it`,
     anatomy: ["database/config/<name>", "database/roles/<name>", "database/creds/<name>", "sys/leases"],
     recap: { object: "Database connection, database role, dynamic secret and lease", path: "database/config/pg, database/roles/app, database/creds/app" }
   },
