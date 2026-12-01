@@ -1,0 +1,67 @@
+# Vault Info
+
+A learning aid that explains how HashiCorp Vault paths, roles, identities, policies and secrets fit together. Target: Vault Associate-level understanding, starting on a local dev server, with Enterprise/HCP differences marked.
+
+## Language
+
+### Paths and mounts
+
+**Path**:
+The address of anything in Vault's API, shaped `<mount>/<what the mount exposes>/<name>`. `vault read`, `vault write` and `vault kv get` all call the same API with different paths.
+_Avoid_: URL, endpoint
+
+**Mount**:
+A prefix where Vault attaches a secrets engine or auth method. Everything under the prefix belongs to that engine or method.
+_Avoid_: Backend, folder
+
+**System backend (`sys/`)**:
+Vault's own admin API: policies, mounts, auth methods, tokens, leases.
+
+### Where secrets come from
+
+**Secrets engine**:
+A component mounted at a path that stores or generates secrets (`secret/` for KV, `database/`, `pki/`, `aws/`).
+_Avoid_: Secret backend
+
+**Static secret**:
+A secret a human or system stores and reads back unchanged (KV).
+
+**Dynamic secret**:
+A secret Vault generates on request, with a lease, from a role (`database/creds/<role>`).
+_Avoid_: Generated secret
+
+**Lease**:
+The time-limited right to use a dynamic secret or token, which Vault can renew or revoke.
+
+### Who is calling
+
+**Auth method**:
+A component mounted under `auth/` that checks who a caller is and issues a token (`auth/approle/`, `auth/userpass/`).
+_Avoid_: Login backend
+
+**Token**:
+The credential a caller presents on every request. It carries policies and has a lease.
+
+**Entity**:
+Vault's single record of one person or machine, which can be reached through several auth methods.
+_Avoid_: User, account
+
+**Alias**:
+The link between an entity and one login identity in one auth method.
+
+### What the caller may do
+
+**Policy**:
+A named set of rules granting capabilities (read, create, update, delete, list) on paths. Policies are attached to tokens, never to secrets.
+_Avoid_: ACL, permission
+
+### Roles
+
+**Role**:
+A named configuration stored on an engine or auth method at `<mount>/role(s)/<name>`. Its meaning depends on the mount: an AppRole role defines how an app logs in, a database role defines how credentials are created.
+_Avoid_: Using "role" without naming the mount
+
+### Enterprise/HCP only
+
+**Namespace**:
+An isolated Vault tenant with its own mounts, policies and auth methods. Not in open source Vault.
