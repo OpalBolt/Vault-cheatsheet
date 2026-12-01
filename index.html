@@ -32,6 +32,7 @@
       --api: #f0b35c;
       --name: #6ee7a0;
     }
+    .node[aria-pressed="true"] { color: #0e1118; }
   }
   * { box-sizing: border-box; }
   body {
@@ -642,6 +643,22 @@ function splitPath(raw) {
   }
 
   const mount = segs[0];
+  const KV_V2_API = new Set(["data", "metadata", "delete", "undelete", "destroy"]);
+  if (mount === "secret" && segs.length > 1 && !KV_V2_API.has(segs[1])) {
+    return {
+      parts: [
+        { kind: "mount", text: "secret/" },
+        { kind: "api", text: "data" },
+        { kind: "name", text: segs.slice(1).join("/") }
+      ],
+      notes: [
+        "secret/ is KV v2. Commands like vault kv get secret/app call secret/data/app for you.",
+        "The data/ part is added by Vault, not typed. Policies must include it.",
+        "Guess: the rest is the secret's name. Check with vault kv metadata get for the metadata path."
+      ]
+    };
+  }
+
   if (ENGINE_WORDS.has(segs[1])) {
     return {
       parts: [
@@ -653,21 +670,6 @@ function splitPath(raw) {
         `"${mount}" is the mount, so the engine is the one at ${mount}/.`,
         `"${segs[1]}" is a known engine word: it is what the engine exposes.`,
         segs.length > 2 ? "The rest is the name you chose." : "There is no name after the engine word."
-      ]
-    };
-  }
-
-  if (mount === "secret" && segs.length > 1) {
-    return {
-      parts: [
-        { kind: "mount", text: "secret/" },
-        { kind: "api", text: "data" },
-        { kind: "name", text: segs.slice(1).join("/") }
-      ],
-      notes: [
-        "secret/ is KV v2. Commands like vault kv get secret/app call secret/data/app for you.",
-        "The data/ part is added by Vault, not typed. Policies must include it.",
-        "Guess: the rest is the secret's name. Check with vault kv metadata get for the metadata path."
       ]
     };
   }
@@ -814,7 +816,7 @@ const FLOW = [
   },
   {
     name: "Allowed paths",
-    what: "Vault compares the request path with the token's rules. A rule that matches the path and capability allows the request. Anything else is permission denied.",
+    what: "Vault compares the request path with the token's rules. A rule that matches the path and capability allows the request. Anything else is denied, and Vault returns `permission denied`.",
     example: "vault token capabilities secret/data/app/config\n# read",
     note: "secret/app/* would not match a KV v2 read. Requests go to secret/data/app/config, so the rule needs data/."
   },
