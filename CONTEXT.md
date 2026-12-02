@@ -65,6 +65,20 @@ _Avoid_: ACL, permission
 A named configuration stored on an engine or auth method at `<mount>/role(s)/<name>`. Its meaning depends on the mount: an AppRole role defines how an app logs in, a database role defines how dynamic credentials are created; a static role (`database/static-roles/`) manages the password of an existing user.
 _Avoid_: Using "role" without naming the mount
 
+### Clients
+
+**Client**:
+Anything that calls Vault's HTTP API with a token: the CLI, the UI, an SDK, Vault Agent, a CI plugin.
+
+**Auto-auth**:
+The Vault Agent and Vault Proxy feature that logs in with an auth method, keeps the token renewed and writes it to a sink.
+
+**Vault Agent**:
+The `vault` binary run next to an app. It does auto-auth and renders secrets into files or env vars, so the app does not call Vault.
+
+**Vault Proxy**:
+The `vault` binary run next to an app as an API proxy. It does auto-auth and adds the token to the app's requests. It does not render templates.
+
 ### Enterprise/HCP only
 
 **Namespace**:

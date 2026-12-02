@@ -93,7 +93,7 @@
   .node[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .node.mount-root { font-weight: 700; }
   .tree-wrap { max-height: 70vh; overflow: auto; min-width: 0; }
-  #detail h2 code { font-size: 1.05rem; }
+  #detail h2 code, #cl-detail h2 code { font-size: 1.05rem; }
   .cmd-list { margin: 0; padding: 0; list-style: none; }
   .cmd-list li { margin: .3rem 0; }
 
@@ -221,6 +221,7 @@
     <button class="tab" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" tabindex="-1">4. Static vs dynamic</button>
     <button class="tab" role="tab" id="tab-concepts" aria-controls="view-concepts" aria-selected="false" tabindex="-1">5. Concepts &amp; discovery</button>
     <button class="tab" role="tab" id="tab-walkthrough" aria-controls="view-walkthrough" aria-selected="false" tabindex="-1">6. Walkthrough</button>
+    <button class="tab" role="tab" id="tab-clients" aria-controls="view-clients" aria-selected="false" tabindex="-1">7. Clients</button>
   </nav>
 </header>
 
@@ -575,6 +576,597 @@ vault lease revoke -prefix database/creds/app            # end all users from th
         </table>
       </div>
     </section>
+  </section>
+
+  <!-- View 7: Clients -->
+  <section class="panel" role="tabpanel" id="view-clients" aria-labelledby="tab-clients" hidden>
+    <p>Click a node to see what the client is, how it gets a token, and how the secret reaches the app. Every client calls the same HTTP API with a token. Clients differ in two jobs: who logs in and renews the token, and how the secret reaches the app.</p>
+    <div class="split">
+      <div class="tree-wrap card">
+        <div id="cl-tree" aria-label="Client tree">
+          <ul role="group">
+            <li><button type="button" class="node" aria-pressed="false" data-goto="cl-root">clients/</button>
+              <ul role="group">
+                <li><button type="button" class="node" aria-pressed="false" data-goto="cl-ap">agent-and-proxy/</button>
+                  <ul role="group">
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-ap-agent">vault-agent</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-ap-proxy">vault-proxy</button></li>
+                  </ul>
+                </li>
+                <li><button type="button" class="node" aria-pressed="false" data-goto="cl-k8s">kubernetes/</button>
+                  <ul role="group">
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-k8s-auth">kubernetes-auth</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-k8s-injector">agent-injector</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-k8s-csi">csi-provider</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-k8s-vso">secrets-operator</button></li>
+                  </ul>
+                </li>
+                <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk">sdks/</button>
+                  <ul role="group">
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk-go">go</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk-python">python</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk-java">java</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk-more">ruby-node-dotnet-rust</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-sdk-http">plain-http</button></li>
+                  </ul>
+                </li>
+                <li><button type="button" class="node" aria-pressed="false" data-goto="cl-aws">aws/</button>
+                  <ul role="group">
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-aws-lambda">lambda-extension</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-aws-ami">ami</button></li>
+                  </ul>
+                </li>
+                <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools">tools/</button>
+                  <ul role="group">
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-cli">vault-cli</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-ui">vault-ui</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-terraform">terraform</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-consul-template">consul-template</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-envconsul">envconsul</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-github">github-actions</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-jenkins">jenkins</button></li>
+                    <li><button type="button" class="node" aria-pressed="false" data-goto="cl-tools-ansible">ansible</button></li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="card" id="cl-detail" aria-live="polite">
+        <div class="cl-pane" id="cl-root">
+          <h2 tabindex="-1"><code>clients/</code></h2>
+          <p>Pick the client by where your app runs. Each group in the tree has a comparison table. Each leaf is one client.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Your app runs…</th><th>Start with</th><th>Secret reaches the app as</th></tr></thead>
+              <tbody>
+                <tr><td>On a VM or server, app must not know about Vault</td><td><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent</button></td><td>A rendered file or env vars</td></tr>
+                <tr><td>On a VM or server, app already calls the Vault API</td><td><button type="button" class="text-link" data-goto="cl-ap-proxy">Vault Proxy</button></td><td>API responses, token added for the app</td></tr>
+                <tr><td>In Kubernetes</td><td><button type="button" class="text-link" data-goto="cl-k8s">Agent Injector, CSI Provider or Secrets Operator</button></td><td>A file, a volume or a Kubernetes Secret</td></tr>
+                <tr><td>Anywhere, app code talks to Vault itself</td><td><button type="button" class="text-link" data-goto="cl-sdk">An SDK for your language</button></td><td>Values in memory</td></tr>
+                <tr><td>In AWS Lambda</td><td><button type="button" class="text-link" data-goto="cl-aws-lambda">Vault Lambda Extension</button></td><td>A file or a local proxy</td></tr>
+                <tr><td>In a CI pipeline or IaC tool</td><td><button type="button" class="text-link" data-goto="cl-tools">The tool's Vault plugin</button></td><td>Variables in the job</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cl-pane" id="cl-ap" hidden>
+          <h2 tabindex="-1"><code>clients/agent-and-proxy/</code></h2>
+          <p>Both tools run the <code>vault</code> binary as a daemon on the client side. Your app does not log in itself. The daemon logs in, keeps the token fresh, and helps the app reach the Vault HTTP API. Every client still sends a token on each request.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Feature</th><th>Vault Agent</th><th>Vault Proxy</th></tr></thead>
+              <tbody>
+                <tr><td>Auto-auth (logs in and writes a token)</td><td>Yes</td><td>Yes</td></tr>
+                <tr><td>Templating (secrets to files)</td><td>Yes</td><td>No</td></tr>
+                <tr><td>Exec (child process gets secrets as env vars)</td><td>Yes</td><td>No</td></tr>
+                <tr><td>API proxy and response caching</td><td>Yes, but deprecated: use Vault Proxy</td><td>Yes, main job</td></tr>
+                <tr><td>Start command</td><td><code>vault agent -config=...</code></td><td><code>vault proxy -config=...</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">Pick a child in the tree for details.</p>
+        </div>
+        
+        <div class="cl-pane" id="cl-ap-agent" hidden>
+          <h2 tabindex="-1"><code>clients/agent-and-proxy/vault-agent</code></h2>
+          <p>Vault Agent is the <code>vault</code> binary run next to an app. It logs in, renders secrets into files or env vars, so the app does not call Vault.</p>
+          <h4>Why / when</h4>
+          <p>Start it with <code>vault agent -config=agent.hcl</code>. It has three main jobs:</p>
+          <ul>
+            <li><strong>Auto-auth:</strong> logs in with an auth method, such as AppRole, reads the credentials from files, and renews or logs in again when the token nears its end.</li>
+            <li><strong>Templating:</strong> renders secrets into files with consul-template syntax. Agent renders the file again when the secret changes.</li>
+            <li><strong>Process supervisor (exec):</strong> starts a child process and passes the secrets to it as environment variables. Agent restarts the child when a secret changes.</li>
+          </ul>
+          <h4>How it gets a token</h4>
+          <p>Auto-auth logs in with an auth method. The app needs no login code. The app still needs one first credential to log in. Here it is the AppRole <code>role_id</code> and <code>secret_id</code>. Agent does not remove that problem. It moves the credential to one place, so the app and its rendered files never handle login. Protect that one place.</p>
+          <h4>Secret reaches the app as</h4>
+          <ul>
+            <li><strong>Token:</strong> Agent writes the current token to a sink file. The app reads that file. The sink file holds a live token, so keep its file permissions tight.</li>
+            <li><strong>Secrets:</strong> a rendered file from a template, or env vars from exec.</li>
+          </ul>
+          <h4>Example</h4>
+          <p>The dev server does not enable AppRole. First run <code>vault auth enable approle</code>, create a role named <code>app</code> with a read policy on <code>secret/data/app</code>, then save its IDs to files:</p>
+          <pre><code>vault read -field=role_id auth/approle/role/app/role-id &gt; role_id.txt
+vault write -f -field=secret_id auth/approle/role/app/secret-id &gt; secret_id.txt</code></pre>
+          <p>Then save this file as <code>agent.hcl</code> and run <code>vault agent -config=agent.hcl</code>:</p>
+          <pre><code>vault {
+  address = "http://127.0.0.1:8200"
+}
+
+auto_auth {
+  method "approle" {
+    mount_path = "auth/approle"
+    config = {
+      role_id_file_path   = "role_id.txt"
+      secret_id_file_path = "secret_id.txt"
+    }
+  }
+
+  sink "file" {
+    config = {
+      path = "/tmp/vault-token"
+    }
+  }
+}
+
+template {
+  contents    = "{{ with secret \"secret/data/app\" }}{{ .Data.data.k }}{{ end }}"
+  destination = "app-k.txt"
+}</code></pre>
+          <p class="muted">By default, Agent deletes <code>secret_id.txt</code> after it reads it. Write a new secret ID before you restart Agent, or set <code>remove_secret_id_file_after_reading = false</code> in the method config for the lab.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-ap-proxy">Vault Proxy: clients/agent-and-proxy/vault-proxy</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-tools-consul-template">Template syntax: clients/tools/consul-template</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-ap-proxy" hidden>
+          <h2 tabindex="-1"><code>clients/agent-and-proxy/vault-proxy</code></h2>
+          <p>Vault Proxy is the <code>vault</code> binary run next to an app as an API proxy. It does auto-auth and adds the token to the app's requests. It does not render templates.</p>
+          <h4>Why / when</h4>
+          <p>Vault Proxy is available from Vault 1.14. Start it with <code>vault proxy -config=proxy.hcl</code>. It does auto-auth, an API proxy, and response caching.</p>
+          <h4>How it gets a token</h4>
+          <p>Auto-auth logs in with an auth method, keeps the token renewed, and writes it to a sink. Proxy uses the same auto-auth feature as Agent.</p>
+          <h4>Secret reaches the app as</h4>
+          <p>The app sends its requests to the proxy as if the proxy were Vault. With <code>api_proxy { use_auto_auth_token = true }</code>, the proxy adds the auto-auth token to each request, so the app needs no token at all. Proxy does not render templates, so secrets do not reach the app as files or env vars.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-sdk-http">Plain HTTP: clients/sdks/plain-http</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-k8s" hidden>
+          <h2 tabindex="-1"><code>clients/kubernetes/</code></h2>
+          <p>Three tools put Vault secrets into pods. Each one calls the Vault HTTP API with a <strong>token</strong>. All three get that token the same way: through the <strong>kubernetes auth method</strong>. Each one installs with a HashiCorp Helm chart. None stores a Vault token in the pod spec.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Question</th><th>Agent Injector</th><th>CSI Provider</th><th>VSO</th></tr></thead>
+              <tbody>
+                <tr><td>How the secret reaches the app</td><td>File in a shared volume (<code>/vault/secrets/</code>)</td><td>File in a CSI volume</td><td>Native Kubernetes Secret</td></tr>
+                <tr><td>Needs a sidecar?</td><td>Yes. Injected by the webhook</td><td>No. Runs as a driver plugin</td><td>No. Runs as a controller</td></tr>
+                <tr><td>App changes needed</td><td>Read the file. Vault code not needed</td><td>Read the mounted file</td><td>Read the Secret as env or file</td></tr>
+                <tr><td>Dynamic secret renewal</td><td>Yes, the Agent renews leases</td><td>Limited. The driver re-reads on its rotation poll</td><td>Yes, <code>VaultDynamicSecret</code> renews leases</td></tr>
+                <tr><td>Secret stored in etcd?</td><td>No</td><td>Only with <code>secretObjects</code> sync</td><td>Yes</td></tr>
+                <tr><td>Pick this when</td><td>You cannot change the app and want file-based secrets</td><td>You want no sidecar and the secret in a volume</td><td>You want native Kubernetes Secrets and restarts on change</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">All three work with open source Vault. Kubernetes namespaces are not Vault namespaces (Enterprise/HCP only).</p>
+          <p class="muted">Pick a child in the tree for details.</p>
+        </div>
+        
+        <div class="cl-pane" id="cl-k8s-auth" hidden>
+          <h2 tabindex="-1"><code>clients/kubernetes/kubernetes-auth</code></h2>
+          <p>The kubernetes auth method. Each integration below uses it to log in with its pod's service account.</p>
+          <h4>How it gets a token</h4>
+          <ol>
+            <li>The pod has a Kubernetes service account. Kubernetes mounts its JWT into the pod.</li>
+            <li>The client sends that JWT and a role name to <code>auth/kubernetes/login</code>.</li>
+            <li>Vault asks Kubernetes to check the JWT. Kubernetes confirms the service account name and the Kubernetes namespace.</li>
+            <li>Vault finds the role under <code>auth/kubernetes/role/&lt;name&gt;</code>. The role lists the allowed service account names and namespaces, and the policies to attach.</li>
+            <li>Vault returns a token with those policies. The token has a lease. The client renews it or logs in again.</li>
+          </ol>
+          <h4>Example</h4>
+          <pre><code>vault auth enable kubernetes
+vault write auth/kubernetes/config kubernetes_host=https://&lt;cluster-api&gt;:6443
+vault write auth/kubernetes/role/app \
+    bound_service_account_names=app-sa \
+    bound_service_account_namespaces=demo \
+    policies=app-read \
+    ttl=1h</code></pre>
+          <p class="muted">This config assumes Vault runs inside the cluster. If Vault runs outside it, also set <code>kubernetes_ca_cert</code> and <code>token_reviewer_jwt</code>.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-k8s-injector">Agent Injector: clients/kubernetes/agent-injector</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-k8s-csi">CSI Provider: clients/kubernetes/csi-provider</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-k8s-vso">Secrets Operator: clients/kubernetes/secrets-operator</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-k8s-injector" hidden>
+          <h2 tabindex="-1"><code>clients/kubernetes/agent-injector</code></h2>
+          <p>A mutating admission webhook. When a pod starts, the webhook reads its annotations and adds two containers: an init container that fetches the secrets once, and a Vault Agent sidecar that keeps them up to date. The app reads plain files.</p>
+          <ul>
+            <li>Install with the <code>hashicorp/vault</code> Helm chart. The chart turns on the injector by default.</li>
+          </ul>
+          <h4>Why / when</h4>
+          <p>You cannot change the app and want file-based secrets.</p>
+          <h4>How it gets a token</h4>
+          <p>The Vault Agent sidecar logs in with the <strong>kubernetes auth method</strong>, using the role named in the <code>vault.hashicorp.com/role</code> annotation. See <button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth</button>.</p>
+          <h4>Secret reaches the app as</h4>
+          <ul>
+            <li>A file in a shared volume. The secret appears at <code>/vault/secrets/config.txt</code>. The file name comes from the <code>&lt;file&gt;</code> part of the annotation.</li>
+          </ul>
+          <h4>Example</h4>
+          <pre><code>metadata:
+  annotations:
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/role: "app"
+    vault.hashicorp.com/agent-inject-secret-config.txt: "secret/data/app"</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth: clients/kubernetes/kubernetes-auth</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-k8s">Kubernetes integrations: clients/kubernetes/</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-k8s-csi" hidden>
+          <h2 tabindex="-1"><code>clients/kubernetes/csi-provider</code></h2>
+          <p>A plugin for the Kubernetes Secrets Store CSI Driver. You declare what to read in a <code>SecretProviderClass</code>. The driver calls the provider when the pod starts and mounts the values as a volume.</p>
+          <ul>
+            <li>Install with the <code>hashicorp/vault-csi-provider</code> chart. The Secrets Store CSI Driver is a separate install.</li>
+          </ul>
+          <h4>Why / when</h4>
+          <p>You want no sidecar and the secret in a volume.</p>
+          <h4>How it gets a token</h4>
+          <p>The provider logs in with the <strong>kubernetes auth method</strong>, using the <code>roleName</code> in the <code>SecretProviderClass</code>. See <button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth</button>.</p>
+          <h4>Secret reaches the app as</h4>
+          <ul>
+            <li>A file in a CSI volume. The pod mounts a volume with <code>driver: secrets-store.csi.k8s.io</code> and <code>secretProviderClass: app-vault</code>.</li>
+            <li>Copying the values into a Kubernetes Secret uses <code>secretObjects</code> in the same class. That is a CSI driver feature. The Secret exists only while a pod mounts the volume.</li>
+          </ul>
+          <h4>Example</h4>
+          <pre><code>apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: app-vault
+spec:
+  provider: vault
+  parameters:
+    vaultAddress: "http://vault.vault:8200"
+    roleName: "app"
+    objects: |
+      - objectName: "config.txt"
+        secretPath: "secret/data/app"
+        secretKey: "password"</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth: clients/kubernetes/kubernetes-auth</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-k8s">Kubernetes integrations: clients/kubernetes/</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-k8s-vso" hidden>
+          <h2 tabindex="-1"><code>clients/kubernetes/secrets-operator</code></h2>
+          <p>A controller that runs in the cluster. It adds custom resources and syncs Vault secrets into native Kubernetes Secrets. The app reads those Secrets as it reads any other Secret.</p>
+          <ul>
+            <li><code>VaultConnection</code>: where Vault is.</li>
+            <li><code>VaultAuth</code>: how to log in. Set <code>method: kubernetes</code> and the role.</li>
+            <li><code>VaultStaticSecret</code>: a KV value to copy. <code>VaultDynamicSecret</code> and <code>VaultPKISecret</code> handle dynamic credentials and certificates. The operator renews their leases.</li>
+            <li><code>rolloutRestartTargets</code>: restarts a Deployment when the secret changes.</li>
+          </ul>
+          <ul>
+            <li>Install with the <code>hashicorp/vault-secrets-operator</code> chart.</li>
+          </ul>
+          <h4>Why / when</h4>
+          <p>You want native Kubernetes Secrets and restarts on change.</p>
+          <h4>How it gets a token</h4>
+          <p>A <code>VaultAuth</code> with <code>method: kubernetes</code> logs in with the <strong>kubernetes auth method</strong>, using its role. See <button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth</button>.</p>
+          <h4>Secret reaches the app as</h4>
+          <ul>
+            <li>A native Kubernetes Secret, named by <code>destination.name</code>. The app reads it as env or file.</li>
+          </ul>
+          <h4>Example</h4>
+          <pre><code>apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: app-secret
+spec:
+  vaultAuthRef: default
+  mount: secret
+  type: kv-v2
+  path: app
+  refreshAfter: 60s
+  destination:
+    name: app-secret
+    create: true
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: app</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-k8s-auth">kubernetes auth: clients/kubernetes/kubernetes-auth</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-k8s">Kubernetes integrations: clients/kubernetes/</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-sdk" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/</code></h2>
+          <p>An SDK is a wrapper around the HTTP API. It builds the same paths the CLI uses. For example, a KV v2 read calls <code>GET secret/data/app</code>, and the SDK parses the JSON answer for you.</p>
+          <p>You do not need an SDK. Any language can call the API with plain HTTP.</p>
+          <p><strong>Who renews the token?</strong> Every client sends a token on each request. Apps get that token from an auth method, such as AppRole, Kubernetes or JWT. With an SDK, your code owns the login. Your code logs in, keeps the token, and renews it before the lease ends. If you do not want that code in your app, run Vault Agent or Vault Proxy instead.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Language</th><th>Library</th><th>Maintained by</th></tr></thead>
+              <tbody>
+                <tr><td>Go</td><td><code>github.com/hashicorp/vault/api</code>. The same library the <code>vault</code> CLI uses.</td><td>HashiCorp</td></tr>
+                <tr><td>Go</td><td><code>github.com/hashicorp/vault-client-go</code>. Newer. Generated from the OpenAPI spec. Beta.</td><td>HashiCorp</td></tr>
+                <tr><td>Ruby</td><td><code>vault-ruby</code></td><td>HashiCorp</td></tr>
+                <tr><td>Python</td><td><code>hvac</code></td><td>Community</td></tr>
+                <tr><td>Java</td><td>Spring Vault (<code>spring-vault</code>)</td><td>Spring project</td></tr>
+                <tr><td>Java</td><td><code>vault-java-driver</code>. The original BetterCloud project is unmaintained. The <code>jopenlibs</code> fork continues it.</td><td>Community</td></tr>
+                <tr><td>Node.js</td><td><code>node-vault</code></td><td>Community</td></tr>
+                <tr><td>.NET</td><td><code>VaultSharp</code></td><td>Community</td></tr>
+                <tr><td>Rust</td><td><code>vaultrs</code></td><td>Community</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">Pick a child in the tree for details.</p>
+        </div>
+        
+        <div class="cl-pane" id="cl-sdk-go" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/go</code></h2>
+          <p>Go apps use one of two HashiCorp libraries. Both call the same HTTP API.</p>
+          <h4>Why / when</h4>
+          <ul>
+            <li><code>github.com/hashicorp/vault/api</code>. The same library the <code>vault</code> CLI uses.</li>
+            <li><code>github.com/hashicorp/vault-client-go</code>. Newer. Generated from the OpenAPI spec. Beta.</li>
+          </ul>
+          <h4>How it gets a token</h4>
+          <p>Your code logs in through an auth method and keeps the token. Pass it to <code>SetToken</code>. The <code>api</code> package has a <code>LifetimeWatcher</code> to help renew the token before the lease ends.</p>
+          <h4>Example</h4>
+          <p class="muted">Reads <code>secret/app</code> from the dev server. Same as <code>vault kv get secret/app</code>.</p>
+          <pre><code>config := vault.DefaultConfig()
+config.Address = "http://127.0.0.1:8200"
+client, err := vault.NewClient(config)
+if err != nil {
+    log.Fatal(err)
+}
+client.SetToken(token)
+
+secret, err := client.KVv2("secret").Get(ctx, "app")
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(secret.Data)</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-ap-proxy">Vault Proxy: clients/agent-and-proxy/vault-proxy</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-sdk-python" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/python</code></h2>
+          <p>The <code>hvac</code> library is the common Python client for Vault. It is maintained by the community.</p>
+          <h4>Why / when</h4>
+          <p>Use it when your app is in Python and you want the SDK to parse KV v2 answers for you.</p>
+          <h4>How it gets a token</h4>
+          <p>Pass the token to <code>hvac.Client</code> as <code>token=</code>. Your code must log in, keep the token, and renew it before the lease ends.</p>
+          <h4>Example</h4>
+          <p class="muted">Reads <code>secret/app</code> from the dev server. Same as <code>vault kv get secret/app</code>.</p>
+          <pre><code>import hvac
+
+client = hvac.Client(url="http://127.0.0.1:8200", token=token)
+resp = client.secrets.kv.v2.read_secret_version(path="app")  # mount_point defaults to "secret"
+print(resp["data"]["data"])</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-sdk-http">No SDK: clients/sdks/plain-http</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-sdk-java" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/java</code></h2>
+          <p>Two Java libraries are in use.</p>
+          <h4>Why / when</h4>
+          <ul>
+            <li>Spring Vault (<code>spring-vault</code>). A Spring project.</li>
+            <li><code>vault-java-driver</code>. The original BetterCloud project is unmaintained. The <code>jopenlibs</code> fork continues it. Community maintained.</li>
+          </ul>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-sdk-more">Other languages: clients/sdks/ruby-node-dotnet-rust</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-sdk">SDKs: clients/sdks/</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-sdk-more" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/ruby-node-dotnet-rust</code></h2>
+          <p>Other languages have their own client libraries. Pick the one that fits your stack.</p>
+          <h4>Why / when</h4>
+          <ul>
+            <li>Ruby: <code>vault-ruby</code>. Maintained by HashiCorp.</li>
+            <li>Node.js: <code>node-vault</code>. Community.</li>
+            <li>.NET: <code>VaultSharp</code>. Community.</li>
+            <li>Rust: <code>vaultrs</code>. Community.</li>
+          </ul>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-sdk-http">No SDK: clients/sdks/plain-http</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-sdk">SDKs: clients/sdks/</button></li>
+          </ul>
+        </div>
+        
+        <div class="cl-pane" id="cl-sdk-http" hidden>
+          <h2 tabindex="-1"><code>clients/sdks/plain-http</code></h2>
+          <p>You do not need an SDK. Call the HTTP API directly from any language.</p>
+          <h4>Why / when</h4>
+          <p>Use plain HTTP when you do not want an SDK. Any language can call the API this way.</p>
+          <h4>How it gets a token</h4>
+          <p>Set the token in the <code>X-Vault-Token</code> header. The path matches the API call in the KV v2 table on the Concepts tab.</p>
+          <p><strong>Enterprise/HCP only:</strong> an <code>X-Vault-Namespace</code> header selects the namespace for each call. Open source Vault does not use it.</p>
+          <h4>Secret reaches the app as</h4>
+          <p class="muted">The answer is JSON. The values are under <code>data.data</code>. The CLI and the SDKs hide this step.</p>
+          <h4>Example</h4>
+          <pre><code>curl -H "X-Vault-Token: $VAULT_TOKEN" http://127.0.0.1:8200/v1/secret/data/app</code></pre>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-sdk">SDKs: clients/sdks/</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-aws" hidden>
+          <h2 tabindex="-1"><code>clients/aws/</code></h2>
+          <p>AWS clients are the Vault clients that run on AWS. Most of them log in with the <code>aws</code> auth method.</p>
+          <p class="muted">Pick a child in the tree for details.</p>
+        </div>
+        <div class="cl-pane" id="cl-aws-lambda" hidden>
+          <h2 tabindex="-1"><code>clients/aws/lambda-extension</code></h2>
+          <p>The Vault Lambda Extension runs next to your function. You add it to the function as a Lambda layer. It does the work your code would otherwise do. The repo is <code>hashicorp/vault-lambda-extension</code>.</p>
+          <h4>How it gets a token</h4>
+          <p>The extension logs in with the <code>aws</code> auth method, <code>iam</code> type. It uses the function's execution role, so the function holds no static credential.</p>
+          <p>Set these environment variables on the function:</p>
+          <ul>
+            <li><code>VAULT_ADDR</code>: the Vault server address.</li>
+            <li><code>VAULT_AUTH_ROLE</code>: the <code>aws</code> auth role that matches the execution role.</li>
+            <li><code>VAULT_SECRET_PATH</code>: the secret to fetch, such as <code>secret/data/app</code>.</li>
+          </ul>
+          <p class="muted">Check the extension README for the full list of variables and their defaults.</p>
+          <h4>Secret reaches the app as</h4>
+          <ul>
+            <li><strong>Secrets file:</strong> the extension can write secrets to a file under <code>/tmp/vault/</code> before your function runs.</li>
+            <li><strong>Local proxy:</strong> the extension can run a proxy on <code>127.0.0.1:8200</code>. Your function calls that address. The proxy adds the token to each request.</li>
+          </ul>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-aws">AWS clients: clients/aws/</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-ap-proxy">Vault Proxy: clients/agent-and-proxy/vault-proxy</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-aws-ami" hidden>
+          <h2 tabindex="-1"><code>clients/aws/ami</code></h2>
+          <p>An AMI is a machine image, not a client. It is a template for an EC2 instance.</p>
+          <h4>Why / when</h4>
+          <p>You can use an AMI to run a Vault server. You can also use one for an app server that has Vault Agent installed.</p>
+          <p class="muted">Build or pick an AMI only when your team already uses one. A plain EC2 instance with Vault Agent works too.</p>
+          <h4>How it gets a token</h4>
+          <p>An EC2 instance usually logs in with the <code>aws</code> auth method. Use <code>iam</code> type for a role-based login. Use <code>ec2</code> type when you want Vault to check the instance identity document.</p>
+          <p>Both types map the instance to a Vault role. That role sets the policies on the token.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-aws">AWS clients: clients/aws/</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools" hidden>
+          <h2 tabindex="-1"><code>clients/tools/</code></h2>
+          <p>These are other clients you will meet. Each one calls Vault for a different job, such as a shell, a browser, infrastructure code or a CI job.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Client</th><th>What it does</th><th>Usual auth method</th></tr></thead>
+              <tbody>
+                <tr><td><code>vault</code> CLI</td><td>Sends HTTP API calls from a shell. Each command maps to one path.</td><td>Token from <code>VAULT_TOKEN</code>, or any login method with <code>vault login</code>.</td></tr>
+                <tr><td>Vault UI</td><td>Browser front end for the same API, built into the server at <code>/ui</code>.</td><td>Userpass, LDAP, OIDC or token, as the server is set up.</td></tr>
+                <tr><td>Terraform Vault provider</td><td>Manages mounts, policies, roles and secrets as code.</td><td>Token, AppRole, or a cloud auth method, depending on where Terraform runs.</td></tr>
+                <tr><td><code>consul-template</code></td><td>Renders files from Vault and other sources, and reruns a command when values change.</td><td>Token you supply (<code>VAULT_TOKEN</code>). It does not log in by itself.</td></tr>
+                <tr><td><code>envconsul</code></td><td>Starts a process with Vault values as environment variables.</td><td>Token you supply (<code>VAULT_TOKEN</code>). It does not log in by itself.</td></tr>
+                <tr><td>GitHub Actions: <code>hashicorp/vault-action</code></td><td>Reads secrets inside a workflow run.</td><td><code>jwt</code> auth method, with GitHub OIDC.</td></tr>
+                <tr><td>Jenkins HashiCorp Vault plugin</td><td>Reads secrets into Jenkins pipeline steps.</td><td>AppRole or a token stored as a Jenkins credential.</td></tr>
+                <tr><td>Ansible <code>community.hashi_vault</code> collection</td><td>Looks up secrets in playbooks and modules.</td><td>AppRole, token, or the cloud method you choose.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">The auth method names above are the usual choices. Check each tool's docs for the exact settings.</p>
+          <p class="muted">Pick a child in the tree for details.</p>
+        </div>
+        <div class="cl-pane" id="cl-tools-cli" hidden>
+          <h2 tabindex="-1"><code>clients/tools/vault-cli</code></h2>
+          <p>The <code>vault</code> CLI sends HTTP API calls from a shell. Each command maps to one path.</p>
+          <h4>How it gets a token</h4>
+          <p>It reads the token from <code>VAULT_TOKEN</code>. It can also use any login method with <code>vault login</code>.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-ui">Vault UI: clients/tools/vault-ui</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-sdk-http">Plain HTTP: clients/sdks/plain-http</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-ui" hidden>
+          <h2 tabindex="-1"><code>clients/tools/vault-ui</code></h2>
+          <p>The Vault UI is a browser front end for the same API. It is built into the server at <code>/ui</code>.</p>
+          <h4>How it gets a token</h4>
+          <p>It uses the login methods the server is set up with: userpass, LDAP, OIDC or token.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-cli">vault CLI: clients/tools/vault-cli</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-terraform" hidden>
+          <h2 tabindex="-1"><code>clients/tools/terraform</code></h2>
+          <p>The Terraform Vault provider manages mounts, policies, roles and secrets as code.</p>
+          <h4>How it gets a token</h4>
+          <p>It uses a token, AppRole, or a cloud auth method. The choice depends on where Terraform runs.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-ansible">Ansible: clients/tools/ansible</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-consul-template" hidden>
+          <h2 tabindex="-1"><code>clients/tools/consul-template</code></h2>
+          <p>consul-template renders files from Vault and other sources. It reruns a command when values change.</p>
+          <h4>How it gets a token</h4>
+          <p>You supply the token in <code>VAULT_TOKEN</code>. It does not log in by itself.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+            <li><button type="button" class="text-link" data-goto="cl-tools-envconsul">envconsul: clients/tools/envconsul</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-envconsul" hidden>
+          <h2 tabindex="-1"><code>clients/tools/envconsul</code></h2>
+          <p>envconsul starts a process with Vault values as environment variables.</p>
+          <h4>How it gets a token</h4>
+          <p>You supply the token in <code>VAULT_TOKEN</code>. It does not log in by itself.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-consul-template">consul-template: clients/tools/consul-template</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-github" hidden>
+          <h2 tabindex="-1"><code>clients/tools/github-actions</code></h2>
+          <p>The <code>hashicorp/vault-action</code> action reads secrets inside a GitHub Actions workflow run.</p>
+          <h4>How it gets a token</h4>
+          <p>It uses the <code>jwt</code> auth method, with GitHub OIDC.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-jenkins">Jenkins: clients/tools/jenkins</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-jenkins" hidden>
+          <h2 tabindex="-1"><code>clients/tools/jenkins</code></h2>
+          <p>The HashiCorp Vault plugin for Jenkins reads secrets into pipeline steps.</p>
+          <h4>How it gets a token</h4>
+          <p>It uses AppRole, or a token stored as a Jenkins credential.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-github">GitHub Actions: clients/tools/github-actions</button></li>
+          </ul>
+        </div>
+        <div class="cl-pane" id="cl-tools-ansible" hidden>
+          <h2 tabindex="-1"><code>clients/tools/ansible</code></h2>
+          <p>The <code>community.hashi_vault</code> collection looks up secrets in playbooks and modules.</p>
+          <h4>How it gets a token</h4>
+          <p>It uses AppRole, a token, or the cloud method you choose.</p>
+          <h4>Related</h4>
+          <ul class="related-list">
+            <li><button type="button" class="text-link" data-goto="cl-tools-terraform">Terraform Vault provider: clients/tools/terraform</button></li>
+          </ul>
+        </div>
+      </div>
+    </div>
   </section>
 
 </main>
@@ -3100,6 +3692,27 @@ renderSplit();
 showFlowStep(0, flowButtons[0]);
 showConcept(0);
 renderWalkthrough();
+
+/* ---------- View 7: clients tree (static panes) ---------- */
+
+const clientNodes = [...document.querySelectorAll("#cl-tree .node")];
+
+// focus=true moves focus to the pane heading, as openNode does in View 1.
+function showClientPane(id, focus) {
+  for (const pane of document.querySelectorAll("#cl-detail .cl-pane")) pane.hidden = pane.id !== id;
+  for (const b of clientNodes) b.setAttribute("aria-pressed", String(b.dataset.goto === id));
+  if (focus) {
+    clientNodes.find((b) => b.dataset.goto === id).scrollIntoView({ block: "nearest" });
+    document.querySelector(`#${id} h2`).focus();
+  }
+}
+
+// Tree buttons and related links in the panes share data-goto.
+document.getElementById("view-clients").addEventListener("click", (event) => {
+  const target = event.target.closest("[data-goto]");
+  if (target) showClientPane(target.dataset.goto, !target.classList.contains("node"));
+});
+showClientPane("cl-root", false);
 </script>
 </body>
 </html>
