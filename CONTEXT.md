@@ -1,4 +1,4 @@
-# Vault Info
+# Vault Cheat Sheet
 
 A learning aid that explains how HashiCorp Vault paths, roles, identities, policies and secrets fit together. Target: Vault Associate-level understanding, starting on a local dev server, with Enterprise/HCP differences marked.
 
