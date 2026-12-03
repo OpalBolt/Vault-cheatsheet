@@ -2543,6 +2543,25 @@ document.getElementById("view-clients").addEventListener("click", (event) => {
 });
 showClientPane("cl-root", false);
 
+/* ---------- View 9: commands tree (static panes, same pattern) ---------- */
+
+const commandNodes = [...document.querySelectorAll("#cmd-tree .node")];
+
+function showCommandPane(id, focus) {
+  for (const pane of document.querySelectorAll("#cmd-detail .cl-pane")) pane.hidden = pane.id !== id;
+  for (const b of commandNodes) b.setAttribute("aria-pressed", String(b.dataset.goto === id));
+  if (focus) {
+    commandNodes.find((b) => b.dataset.goto === id).scrollIntoView({ block: "nearest" });
+    document.querySelector(`#${id} h2`).focus();
+  }
+}
+
+document.getElementById("view-commands").addEventListener("click", (event) => {
+  const target = event.target.closest("[data-goto]");
+  if (target) showCommandPane(target.dataset.goto, !target.classList.contains("node"));
+});
+showCommandPane("cmd-root", false);
+
 // Template links jump to the Clients tab, then open the pane.
 document.getElementById("view-templates").addEventListener("click", (event) => {
   const target = event.target.closest("[data-goto]");
@@ -2613,6 +2632,12 @@ function buildIndex() {
     items.push({
       kind: "Client", label: pane.querySelector("h2").textContent, sub: (pane.querySelector("p") || {}).textContent,
       go: () => { selectTab(tabFor("clients"), false); showClientPane(pane.id, true); }
+    });
+  }
+  for (const pane of document.querySelectorAll("#cmd-detail .cl-pane")) {
+    items.push({
+      kind: "Command", label: pane.querySelector("h2").textContent, sub: (pane.querySelector("p") || {}).textContent,
+      go: () => { selectTab(tabFor("commands"), false); showCommandPane(pane.id, true); }
     });
   }
   const statics = document.querySelectorAll('.panel :is(h2, h3):not(.view-title), .panel details.figure > summary');

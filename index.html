@@ -26,6 +26,7 @@
     <button class="tab" role="tab" id="tab-walkthrough" aria-controls="view-walkthrough" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">6</span>Walkthrough</button>
     <button class="tab" role="tab" id="tab-clients" aria-controls="view-clients" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">7</span>Clients</button>
     <button class="tab" role="tab" id="tab-templates" aria-controls="view-templates" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">8</span>Templates</button>
+    <button class="tab" role="tab" id="tab-commands" aria-controls="view-commands" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">9</span>Commands</button>
   </nav>
 </aside>
 
@@ -1217,6 +1218,967 @@ postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
     </footer>
   </section>
 
+  <!-- View 9: Commands -->
+  <section class="panel" role="tabpanel" id="view-commands" aria-labelledby="tab-commands" hidden>
+    <header class="view-head">
+      <h2 class="view-title">Commands</h2>
+      <p class="lede">Every <code>vault</code> command is a wrapper around one HTTP API call. The commands differ in which path they call by default, and how much of that path they add for you.</p>
+      <p class="muted">Click a node to see what a command does, which path it uses by default, its subcommands and where the official docs are.</p>
+    </header>
+    <div class="explorer">
+      <div class="explorer-index card">
+        <div id="cmd-tree" aria-label="Command tree">
+          <ul role="group">
+            <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-root">commands/</button>
+              <ul role="group">
+<li><button type="button" class="node" aria-pressed="false" data-goto="cmd-paths">paths/</button>
+  <ul role="group">
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-read">read</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-write">write</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-list">list</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-delete">delete</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-patch">patch</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-unwrap">unwrap</button></li>
+  </ul>
+</li>
+<li><button type="button" class="node" aria-pressed="false" data-goto="cmd-storage">storage/</button>
+  <ul role="group">
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-kv">kv</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-kv-metadata">kv-metadata</button></li>
+  </ul>
+</li>
+<li><button type="button" class="node" aria-pressed="false" data-goto="cmd-mounts">mounts/</button>
+  <ul role="group">
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-secrets">secrets</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-auth">auth</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-plugin">plugin</button></li>
+  </ul>
+</li>
+<li><button type="button" class="node" aria-pressed="false" data-goto="cmd-access">access/</button>
+  <ul role="group">
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-login">login</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-token">token</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-policy">policy</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-lease">lease</button></li>
+  </ul>
+</li>
+<li><button type="button" class="node" aria-pressed="false" data-goto="cmd-ops">ops/</button>
+  <ul role="group">
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-operator">operator</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-status">status</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-audit">audit</button></li>
+    <li><button type="button" class="node" aria-pressed="false" data-goto="cmd-namespace">namespace</button></li>
+  </ul>
+</li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="explorer-detail card" id="cmd-detail" aria-live="polite">
+        <div class="cl-pane" id="cmd-root">
+          <h2 tabindex="-1"><code>commands/</code></h2>
+          <p>Pick the command by what you want to do. Commands that take a full path (<code>read</code>, <code>write</code>, <code>list</code>, <code>delete</code>) work on any mount. Commands that manage Vault itself (<code>secrets</code>, <code>auth</code>, <code>policy</code>, <code>token</code>) call a fixed path under <code>sys/</code> or <code>auth/token/</code>.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>I want to…</th><th>Start with</th><th>Path it uses</th></tr></thead>
+              <tbody>
+                <tr><td>Read or write any path</td><td><button type="button" class="text-link" data-goto="cmd-paths">read, write, list, delete, patch</button></td><td>The full path you type, mount included</td></tr>
+                <tr><td>Store a static secret</td><td><button type="button" class="text-link" data-goto="cmd-storage">kv</button></td><td>A KV mount, <code>secret/</code> on the dev server</td></tr>
+                <tr><td>Turn on an engine, method or plugin</td><td><button type="button" class="text-link" data-goto="cmd-mounts">secrets, auth, plugin</button></td><td><code>sys/mounts</code>, <code>sys/auth</code>, <code>sys/plugins/catalog</code></td></tr>
+                <tr><td>Log in, get a token, grant access</td><td><button type="button" class="text-link" data-goto="cmd-access">login, token, policy, lease</button></td><td><code>auth/&lt;method&gt;/login</code>, <code>auth/token/</code>, <code>sys/policies/acl</code>, <code>sys/leases</code></td></tr>
+                <tr><td>Run and check the server</td><td><button type="button" class="text-link" data-goto="cmd-ops">operator, status, audit, namespace</button></td><td><code>sys/</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>References</h3>
+          <ul class="refs">
+            <li><a href="https://developer.hashicorp.com/vault/docs/commands" rel="noopener">Vault CLI commands</a></li>
+            <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+            <li><a href="https://developer.hashicorp.com/vault/tutorials" rel="noopener">Vault tutorials</a></li>
+          </ul>
+        </div>
+<div class="cl-pane" id="cmd-paths" hidden>
+  <h2 tabindex="-1"><code>commands/paths/</code></h2>
+  <p>The path commands send a request to any Vault path. Use them when no higher-level command fits. You pass the full API path, and the mount at the start of the path decides what the request does.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>Default path</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td>read</td><td>None. You pass the full path.</td><td>Get data or generate credentials</td></tr>
+        <tr><td>write</td><td>None. You pass the full path.</td><td>Store data or change config</td></tr>
+        <tr><td>list</td><td>None. You pass the full path.</td><td>See the names under a path</td></tr>
+        <tr><td>delete</td><td>None. You pass the full path.</td><td>Remove data or config</td></tr>
+        <tr><td>patch</td><td>None. You pass the full path.</td><td>Change some fields and keep the rest</td></tr>
+        <tr><td>unwrap</td><td>None. You pass a wrapping token.</td><td>Open a secret that Vault wrapped</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Pick a child in the tree for details.</p>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands" rel="noopener">Vault CLI commands</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-read" hidden>
+  <h2 tabindex="-1"><code>commands/paths/read</code></h2>
+  <p><code>vault read</code> gets the data at a Vault path. Use it for secrets, dynamic credentials and config.</p>
+  <h3>Default path</h3>
+  <p>There is no default path. You pass a full API path that starts with the mount, such as <code>secret/data/app</code> for a KV v2 secret. The command sends a GET request to <code>/v1/&lt;path&gt;</code>. <code>VAULT_ADDR</code> sets the server and <code>VAULT_TOKEN</code> sets the token.</p>
+  <h3>Subcommands</h3>
+  <p><code>read</code> has no subcommands. Its flags change the output. <code>-field</code> prints one field. <code>-format</code> sets <code>table</code>, <code>json</code>, <code>yaml</code> or <code>raw</code>.</p>
+  <h3>Example</h3>
+  <p>Write a value to the cubbyhole, then read it back:</p>
+  <pre><code>$ vault write cubbyhole/app user=admin
+Success! Data written to: cubbyhole/app
+
+$ vault read cubbyhole/app
+Key     Value
+---     -----
+user    admin</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/read" rel="noopener">read command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets/cubbyhole" rel="noopener">Cubbyhole secrets engine</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-write">write: commands/paths/write</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-policy">policy: commands/access/policy</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-write" hidden>
+  <h2 tabindex="-1"><code>commands/paths/write</code></h2>
+  <p><code>vault write</code> sends data to a Vault path. The mount decides what the data does. Use it to store a value, create a role or change config.</p>
+  <h3>Default path</h3>
+  <p>There is no default path. You pass a full API path that starts with the mount. The command sends a write request to <code>/v1/&lt;path&gt;</code>. Some writes need no data. Pass <code>-f</code> (or <code>-force</code>) for those, for example <code>vault write -f transit/keys/my-key</code>. A value of <code>-</code> tells Vault to read that value from stdin, so the secret stays out of your shell history.</p>
+  <h3>Subcommands</h3>
+  <p><code>write</code> has no subcommands. Its flags are <code>-force</code>, <code>-field</code> and <code>-format</code>. <code>-format</code> sets <code>table</code>, <code>json</code> or <code>yaml</code>.</p>
+  <h3>Example</h3>
+  <pre><code>$ vault write cubbyhole/app user=admin
+Success! Data written to: cubbyhole/app</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/write" rel="noopener">write command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets/cubbyhole" rel="noopener">Cubbyhole secrets engine</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-read">read: commands/paths/read</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-patch">patch: commands/paths/patch</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-list" hidden>
+  <h2 tabindex="-1"><code>commands/paths/list</code></h2>
+  <p><code>vault list</code> shows the names under a Vault path. It does not show the values.</p>
+  <h3>Default path</h3>
+  <p>There is no default path. You pass a full API path, such as <code>identity/entity/id</code>. The command sends a LIST request to <code>/v1/&lt;path&gt;</code>. For KV v2 keys, list the metadata path, such as <code>secret/metadata</code>. Or use <code>vault kv list</code>, which adds the path for you.</p>
+  <h3>Subcommands</h3>
+  <p><code>list</code> has no subcommands. Its flags are <code>-format</code> and <code>snapshot-id</code>, which reads names from a loaded raft snapshot.</p>
+  <h3>Example</h3>
+  <pre><code>$ vault write cubbyhole/app user=admin
+Success! Data written to: cubbyhole/app
+
+$ vault list cubbyhole
+Keys
+----
+app</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/list" rel="noopener">list command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-read">read: commands/paths/read</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv-metadata">kv-metadata: commands/storage/kv-metadata</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-delete" hidden>
+  <h2 tabindex="-1"><code>commands/paths/delete</code></h2>
+  <p><code>vault delete</code> removes data or config at a Vault path. What happens to the data depends on the mount.</p>
+  <h3>Default path</h3>
+  <p>There is no default path. You pass a full API path. The command sends a DELETE request to <code>/v1/&lt;path&gt;</code>. For KV v2 secrets, use <code>vault kv delete</code> or <code>vault kv metadata delete</code>. Those commands make the version handling clear.</p>
+  <h3>Subcommands</h3>
+  <p><code>delete</code> has no subcommands and no flags beyond the standard set.</p>
+  <h3>Example</h3>
+  <pre><code>$ vault delete cubbyhole/app
+Success! Data deleted (if it existed) at: cubbyhole/app</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/delete" rel="noopener">delete command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs" rel="noopener">Vault HTTP API</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-write">write: commands/paths/write</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv-metadata">kv-metadata: commands/storage/kv-metadata</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-patch" hidden>
+  <h2 tabindex="-1"><code>commands/paths/patch</code></h2>
+  <p><code>vault patch</code> changes some fields at a Vault path and keeps the rest. Not every path accepts a patch. The backend decides.</p>
+  <h3>Default path</h3>
+  <p>There is no default path. You pass a full API path. The command sends a PATCH request to <code>/v1/&lt;path&gt;</code>. For KV v2 secrets, use <code>vault kv patch</code>. It adds the <code>data/</code> part of the path for you.</p>
+  <h3>Subcommands</h3>
+  <p><code>patch</code> has no subcommands. Its flags are <code>-force</code>, <code>-field</code> and <code>-format</code>.</p>
+  <h3>Example</h3>
+  <p>Enable PKI, create a role, then change one field of it:</p>
+  <pre><code>$ vault secrets enable pki
+Success! Enabled the pki secrets engine at: pki/
+
+$ vault write pki/roles/example allow_any_name=true
+Success! Data written to: pki/roles/example
+
+$ vault patch pki/roles/example allow_localhost=false
+Success! Data written to: pki/roles/example</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/patch" rel="noopener">patch command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets/pki" rel="noopener">PKI secrets engine</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-write">write: commands/paths/write</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-unwrap" hidden>
+  <h2 tabindex="-1"><code>commands/paths/unwrap</code></h2>
+  <p><code>vault unwrap</code> opens a secret that Vault wrapped. The result is the same as a read of the secret before it was wrapped.</p>
+  <h3>Default path</h3>
+  <p>There is no path. You pass a wrapping token. The command sends a POST request to <code>/v1/sys/wrapping/unwrap</code>. If you pass no token, it unwraps the data in the token you are logged in with, which comes from <code>VAULT_TOKEN</code>.</p>
+  <h3>Subcommands</h3>
+  <p><code>unwrap</code> has no subcommands. Its flags are <code>-field</code> and <code>-format</code>.</p>
+  <h3>Example</h3>
+  <p>Read a secret with a wrapping token, then unwrap it:</p>
+  <pre><code>$ vault read -wrap-ttl=5m cubbyhole/app
+Key                    Value
+---                    -----
+wrapping_token:        hvs.&lt;token&gt;
+wrapping_accessor:     &lt;accessor&gt;
+...
+
+$ vault unwrap hvs.&lt;token&gt;
+Key     Value
+---     -----
+user    admin</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/unwrap" rel="noopener">unwrap command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/wrapping-unwrap" rel="noopener">Unwrap API</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/response-wrapping" rel="noopener">Response wrapping</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-read">read: commands/paths/read</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-token">token: commands/access/token</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-storage" hidden>
+  <h2 tabindex="-1"><code>commands/storage/</code></h2>
+  <p>The storage commands work with key-value secrets. The KV secrets engine stores a set of keys for each path. Version 2 also keeps a history of each secret, and it can soft delete or destroy old versions. The <code>kv</code> commands add the <code>data/</code> and <code>metadata/</code> parts of the path for you.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>Default path</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td>kv</td><td>No default mount. Put the mount in the path, such as <code>secret/app</code>, or pass <code>-mount</code>.</td><td>Read, write, list and delete secret values</td></tr>
+        <tr><td>kv-metadata</td><td>No default mount. Same as <code>kv</code>.</td><td>Change key settings or delete all versions of a key</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Pick a child in the tree for details.</p>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/kv" rel="noopener">kv command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2" rel="noopener">KV version 2 secrets engine</a></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-kv" hidden>
+  <h2 tabindex="-1"><code>commands/storage/kv</code></h2>
+  <p><code>vault kv</code> reads and writes secrets in a KV secrets engine. It works with version 1 and version 2 engines. For version 2, it adds the <code>data/</code> and <code>metadata/</code> parts of the path for you.</p>
+  <h3>Default path</h3>
+  <p>There is no default mount. The first argument is the full path, such as <code>secret/app</code>. You can also pass <code>-mount=secret</code> and then use <code>app</code> as the path. The dev server mounts <code>secret/</code> as KV v2. A value for <code>secret/app</code> is stored at <code>secret/data/app</code>. You do not type <code>data/</code> yourself. <code>VAULT_FORMAT</code> sets the default output format.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>get</td><td>Read the latest version, or one with <code>-version</code></td><td><code>GET /v1/secret/data/&lt;path&gt;</code></td><td><code>vault kv get secret/app</code></td></tr>
+        <tr><td>put</td><td>Write a new version. It replaces all keys.</td><td><code>POST /v1/secret/data/&lt;path&gt;</code></td><td><code>vault kv put secret/app user=admin</code></td></tr>
+        <tr><td>patch</td><td>Change some keys and keep the rest</td><td><code>PATCH /v1/secret/data/&lt;path&gt;</code></td><td><code>vault kv patch secret/app user=root</code></td></tr>
+        <tr><td>list</td><td>List the keys under a path</td><td><code>LIST /v1/secret/metadata/&lt;path&gt;</code></td><td><code>vault kv list secret</code></td></tr>
+        <tr><td>delete</td><td>Soft delete versions. The data stays until you undelete or destroy it.</td><td><code>POST /v1/secret/delete/&lt;path&gt;</code></td><td><code>vault kv delete -versions=1 secret/app</code></td></tr>
+        <tr><td>undelete</td><td>Restore soft-deleted versions</td><td><code>POST /v1/secret/undelete/&lt;path&gt;</code></td><td><code>vault kv undelete -versions=1 secret/app</code></td></tr>
+        <tr><td>destroy</td><td>Permanently remove versions</td><td><code>POST /v1/secret/destroy/&lt;path&gt;</code></td><td><code>vault kv destroy -versions=1 secret/app</code></td></tr>
+        <tr><td>rollback</td><td>Read an old version and write it as the newest one</td><td><code>GET</code> and <code>POST /v1/secret/data/&lt;path&gt;</code></td><td><code>vault kv rollback -version=1 secret/app</code></td></tr>
+        <tr><td>enable-versioning</td><td>Turn on version 2 for a mount</td><td><code>POST /v1/secret/config</code></td><td><code>vault kv enable-versioning secret/</code></td></tr>
+        <tr><td>metadata</td><td>Manage key settings and delete all versions. See kv-metadata.</td><td>See kv-metadata</td><td><code>vault kv metadata get -mount=secret app</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <pre><code>$ vault kv put secret/app user=admin pass=s3cr3t
+
+======== Secret Path ========
+secret/data/app
+
+======= Metadata =======
+Key                Value
+---                -----
+version            1
+
+$ vault kv get -field=user secret/app
+admin</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/kv" rel="noopener">kv command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2" rel="noopener">KV version 2 API</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/secrets-management/versioned-kv" rel="noopener">Versioned secrets with KV</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-kv-metadata">kv-metadata: commands/storage/kv-metadata</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-read">read: commands/paths/read</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-policy">policy: commands/access/policy</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-kv-metadata" hidden>
+  <h2 tabindex="-1"><code>commands/storage/kv-metadata</code></h2>
+  <p><code>vault kv metadata</code> manages the settings of a KV version 2 key. It can also delete every version of a key. It does not read or write secret values.</p>
+  <h3>Default path</h3>
+  <p>There is no default mount. Pass the mount with <code>-mount</code>, or put it in the path. The command uses the <code>metadata/</code> part of the path for you. For <code>app</code> on <code>secret/</code>, it calls <code>/v1/secret/metadata/app</code>.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>get</td><td>Show key settings and the version list. It does not show values.</td><td><code>GET /v1/secret/metadata/&lt;path&gt;</code></td><td><code>vault kv metadata get -mount=secret app</code></td></tr>
+        <tr><td>put</td><td>Create an empty key, or change its settings such as <code>-max-versions</code>, <code>-cas-required</code>, <code>-delete-version-after</code> and <code>-custom-metadata</code></td><td><code>POST /v1/secret/metadata/&lt;path&gt;</code></td><td><code>vault kv metadata put -mount=secret -max-versions=5 app</code></td></tr>
+        <tr><td>delete</td><td>Delete all versions and the metadata of a key. This is permanent.</td><td><code>DELETE /v1/secret/metadata/&lt;path&gt;</code></td><td><code>vault kv metadata delete -mount=secret app</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <pre><code>$ vault kv metadata put -mount=secret -max-versions=5 app
+Success! Data written to: secret/metadata/app
+
+$ vault kv metadata get -mount=secret app
+=== Metadata Path ===
+secret/metadata/app
+
+========== Metadata ==========
+Key             Value
+---             -----
+cas_required    false
+max_versions    5</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/kv/metadata" rel="noopener">kv metadata command</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2" rel="noopener">KV version 2 API</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/secrets-management/versioned-kv" rel="noopener">Versioned secrets with KV</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-kv">kv: commands/storage/kv</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-delete">delete: commands/paths/delete</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-list">list: commands/paths/list</button></li>
+  </ul>
+</div>
+<div class="cl-pane" id="cmd-mounts" hidden>
+  <h2 tabindex="-1"><code>commands/mounts/</code></h2>
+  <p>A mount puts a secrets engine or an auth method on a path in Vault. The secrets and auth commands add, list, move, tune and remove mounts. The plugin commands manage the catalog of plugins that a mount can run.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>Default path</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-secrets">secrets</button></td><td><code>sys/mounts/&lt;path&gt;</code></td><td>Enable, list, move, tune or disable a secrets engine</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-auth">auth</button></td><td><code>sys/auth/&lt;path&gt;</code></td><td>Enable, list, move, tune or disable an auth method</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-plugin">plugin</button></td><td><code>sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td>Register, inspect, reload or remove a plugin in the catalog</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Pick a child in the tree for details.</p>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets" rel="noopener">Secrets engines</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/auth" rel="noopener">Auth methods</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/plugins/plugin-management" rel="noopener">Plugin management</a></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-secrets" hidden>
+  <h2 tabindex="-1"><code>commands/mounts/secrets</code></h2>
+  <p>The <code>vault secrets</code> command manages secrets engines. A secrets engine is mounted at a path, and it stores or creates secrets under that path.</p>
+  <h3>Default path</h3>
+  <p>The commands take a mount path, not a full API path. A mount path ends with a slash, such as <code>pki/</code>. When you run <code>vault secrets enable</code> with no <code>-path</code>, the mount path is the engine type. <code>vault secrets enable kv</code> mounts at <code>kv/</code>. Add <code>-path</code> to change it. The <code>list</code> and <code>enable</code> subcommands call <code>sys/mounts</code>. The other subcommands call <code>sys/mounts/&lt;path&gt;</code>. Use a token with the <code>sudo</code> capability on <code>sys/*</code>. Set <code>VAULT_ADDR</code> and <code>VAULT_TOKEN</code> when the server is not local.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>enable</td><td>Mounts a secrets engine. <code>-path</code> sets the mount path. <code>-plugin-version</code> picks a plugin version from the catalog.</td><td><code>POST /v1/sys/mounts/&lt;path&gt;</code></td><td><code>vault secrets enable -path=ssh-prod ssh</code></td></tr>
+        <tr><td>disable</td><td>Unmounts the engine. Revokes its secrets and removes its data. Takes the mount path, not the type.</td><td><code>DELETE /v1/sys/mounts/&lt;path&gt;</code></td><td><code>vault secrets disable ssh-prod/</code></td></tr>
+        <tr><td>list</td><td>Lists mounts with type, accessor and description. <code>-detailed</code> adds more columns.</td><td><code>GET /v1/sys/mounts</code></td><td><code>vault secrets list</code></td></tr>
+        <tr><td>move</td><td>Moves a mount to a new path. Revokes its leases. Keeps its configuration.</td><td><code>POST /v1/sys/remount</code></td><td><code>vault secrets move ssh-prod/ ssh-lab/</code></td></tr>
+        <tr><td>tune</td><td>Changes TTLs, description and audit settings for a mount.</td><td><code>POST /v1/sys/mounts/&lt;path&gt;/tune</code></td><td><code>vault secrets tune -default-lease-ttl=18h pki/</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>On the dev server, <code>secret/</code> is already mounted. Enable an SSH engine at a new path, then list the mounts:</p>
+  <pre><code>$ vault secrets enable -path=ssh-prod ssh
+Success! Enabled the ssh secrets engine at: ssh-prod/
+
+$ vault secrets list
+Path          Type         Accessor              Description
+----          ----         --------              -----------
+cubbyhole/    cubbyhole    cubbyhole_548b4dc5    per-token private secret storage
+secret/       kv           kv_aa00c06d           key/value secret storage
+ssh-prod/     ssh          ssh_7e2f1a90          n/a
+sys/          system       system_547412e3       system endpoints used for control, policy and debugging</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/secrets" rel="noopener">CLI: vault secrets</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/mounts" rel="noopener">HTTP API: /sys/mounts</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/remount" rel="noopener">HTTP API: /sys/remount</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/secrets" rel="noopener">Concept: secrets engines</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-auth">Auth: commands/mounts/auth</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-plugin">Plugin: commands/mounts/plugin</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">KV: commands/storage/kv</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-auth" hidden>
+  <h2 tabindex="-1"><code>commands/mounts/auth</code></h2>
+  <p>The <code>vault auth</code> command manages auth methods. An auth method checks who a user or machine is, then gives it a token and policies.</p>
+  <h3>Default path</h3>
+  <p>The commands take a mount path. An auth method is served at <code>auth/&lt;path&gt;</code>. When you run <code>vault auth enable</code> with no <code>-path</code>, the path is the method type. <code>vault auth enable userpass</code> mounts at <code>auth/userpass/</code>. Add <code>-path</code> to change it. The <code>list</code> subcommand calls <code>sys/auth</code>. The other subcommands call <code>sys/auth/&lt;path&gt;</code>. Set <code>VAULT_ADDR</code> and <code>VAULT_TOKEN</code> when the server is not local.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>enable</td><td>Mounts an auth method. <code>-path</code> sets the mount path. <code>-plugin-version</code> picks a plugin version from the catalog.</td><td><code>POST /v1/sys/auth/&lt;path&gt;</code></td><td><code>vault auth enable userpass</code></td></tr>
+        <tr><td>disable</td><td>Unmounts the method. Does nothing if no method is at the path. Revokes its tokens.</td><td><code>DELETE /v1/sys/auth/&lt;path&gt;</code></td><td><code>vault auth disable userpass</code></td></tr>
+        <tr><td>list</td><td>Lists auth methods with type, accessor and description.</td><td><code>GET /v1/sys/auth</code></td><td><code>vault auth list</code></td></tr>
+        <tr><td>move</td><td>Moves a method to a new path. Revokes its tokens. Keeps its configuration.</td><td><code>POST /v1/sys/remount</code></td><td><code>vault auth move userpass corp-login</code></td></tr>
+        <tr><td>tune</td><td>Changes TTLs, description and audit settings for a method.</td><td><code>POST /v1/sys/auth/&lt;path&gt;/tune</code></td><td><code>vault auth tune -default-lease-ttl=1h userpass/</code></td></tr>
+        <tr><td>help</td><td>Prints the usage for a method. It asks the method itself, so it does not call a <code>sys</code> path. The path must already exist.</td><td>Help request to the method path</td><td><code>vault auth help userpass</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Enable the userpass method, create a user, then list the auth methods:</p>
+  <pre><code>$ vault auth enable userpass
+Success! Enabled the userpass auth method at: userpass/
+
+$ vault write auth/userpass/users/sethvargo password=secret
+Success! Data written to: auth/userpass/users/sethvargo
+
+$ vault auth list
+Path         Type        Accessor                  Description
+----         ----        --------                  -----------
+token/       token       auth_token_3d67c936       token based credentials
+userpass/    userpass    auth_userpass_6f1c2a9d    n/a</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/auth" rel="noopener">CLI: vault auth</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/auth" rel="noopener">HTTP API: /sys/auth</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/remount" rel="noopener">HTTP API: /sys/remount</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/auth" rel="noopener">Concept: auth methods</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-secrets">Secrets: commands/mounts/secrets</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-plugin">Plugin: commands/mounts/plugin</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-login">Login: commands/access/login</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-plugin" hidden>
+  <h2 tabindex="-1"><code>commands/mounts/plugin</code></h2>
+  <p>The <code>vault plugin</code> command manages the plugin catalog. The catalog lists the plugins that Vault can run as secrets engines, auth methods or database plugins. Plugin runtimes are the container settings that external plugins run in.</p>
+  <h3>Default path</h3>
+  <p>These commands do not touch a mount. They act on the plugin catalog at <code>sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code>. The type is <code>auth</code>, <code>database</code> or <code>secret</code>. Add <code>-plugin-version</code> or <code>-version</code> to pick a version, sent as <code>?version=</code>. Runtimes use <code>sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code>.</p>
+  <p>The catalog ties into mounting. <code>vault secrets enable</code> and <code>vault auth enable</code> take the plugin name as their last argument. Vault looks that name up in the catalog for the given type. A plugin you register as <code>my-plugin</code> is mounted with <code>vault secrets enable my-plugin</code>. Vault also has built-in plugins that need no registration. The <code>-plugin-version</code> flag on <code>enable</code> picks a version from the catalog.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>list</td><td>Lists plugins in the catalog. Add a type to filter. <code>-detailed</code> adds version and deprecation status.</td><td><code>GET /v1/sys/plugins/catalog</code>, or <code>LIST /v1/sys/plugins/catalog/&lt;type&gt;</code></td><td><code>vault plugin list secret</code></td></tr>
+        <tr><td>info</td><td>Reads one catalog entry: command, args, SHA256 and version. <code>-plugin-version</code> picks a version.</td><td><code>GET /v1/sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin info secret my-custom-plugin</code></td></tr>
+        <tr><td>register</td><td>Adds a plugin binary or OCI image to the catalog. A binary needs <code>-sha256</code>. <code>-download</code> fetches an official plugin; it is Enterprise (beta).</td><td><code>POST /v1/sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin register -sha256=&lt;hex&gt; secret my-custom-plugin</code></td></tr>
+        <tr><td>deregister</td><td>Removes an entry from the catalog. No error if the entry is missing. <code>-version</code> removes a versioned entry.</td><td><code>DELETE /v1/sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin deregister auth my-custom-plugin</code></td></tr>
+        <tr><td>reload</td><td>Restarts mounted plugins so they run the new binary. Use <code>-type</code> and <code>-plugin</code>, or <code>-mounts</code>, not both.</td><td><code>POST /v1/sys/plugins/reload/&lt;type&gt;/&lt;name&gt;</code>, or <code>POST /v1/sys/plugins/reload/backend</code></td><td><code>vault plugin reload -type=auth -plugin my-custom-plugin</code></td></tr>
+        <tr><td>reload-status</td><td>Shows the status of a global reload.</td><td>Not checked</td><td>Not checked</td></tr>
+        <tr><td>runtime register</td><td>Adds a container runtime. <code>-type=container</code> is required. The default OCI runtime is gVisor <code>runsc</code>. Linux only.</td><td><code>POST /v1/sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin runtime register -type=container -oci_runtime=runc runc</code></td></tr>
+        <tr><td>runtime list</td><td>Lists runtimes. <code>-type</code> filters them.</td><td><code>LIST /v1/sys/plugins/runtimes/catalog</code></td><td><code>vault plugin runtime list</code></td></tr>
+        <tr><td>runtime info</td><td>Reads one runtime: OCI runtime, CPU and memory limits.</td><td><code>GET /v1/sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin runtime info -type=container runc</code></td></tr>
+        <tr><td>runtime deregister</td><td>Removes a runtime. Fails if a registered plugin uses it.</td><td><code>DELETE /v1/sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code></td><td><code>vault plugin runtime deregister -type=container runc</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Register a secrets plugin binary, check it in the catalog, then mount it:</p>
+  <pre><code>$ vault plugin register -sha256=&lt;hex&gt; secret my-custom-plugin
+Success! Registered plugin: my-custom-plugin
+
+$ vault plugin info secret my-custom-plugin
+Key                   Value
+---                   -----
+builtin               false
+command               my-custom-plugin
+name                  my-custom-plugin
+sha256                &lt;hex&gt;
+
+$ vault secrets enable -path=my-secrets my-custom-plugin
+Success! Enabled the my-custom-plugin secrets engine at: my-secrets/</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/plugin" rel="noopener">CLI: vault plugin</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/plugin/runtime" rel="noopener">CLI: vault plugin runtime</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/plugins-catalog" rel="noopener">HTTP API: /sys/plugins/catalog</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/plugins-reload" rel="noopener">HTTP API: /sys/plugins/reload</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/plugins-runtimes-catalog" rel="noopener">HTTP API: /sys/plugins/runtimes/catalog</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/plugins/plugin-management" rel="noopener">Concept: plugin management</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/plugins/plugin-architecture" rel="noopener">Concept: plugin architecture</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-secrets">Secrets: commands/mounts/secrets</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-auth">Auth: commands/mounts/auth</button></li>
+  </ul>
+</div>
+<div class="cl-pane" id="cmd-access" hidden>
+  <h2 tabindex="-1"><code>commands/access/</code></h2>
+  <p>The access group covers how a client gets a token, what the token may do, and how long secrets last. <code>login</code> gets a token from an auth method. <code>token</code> works with tokens. <code>policy</code> holds the rules that tokens follow. <code>lease</code> works with the time limit on dynamic secrets.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>Default path</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-login">login</button></td><td><code>auth/&lt;method&gt;/login</code></td><td>Get a token from a login method</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-token">token</button></td><td><code>auth/token/</code></td><td>Create, look up, renew, or revoke a token</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-policy">policy</button></td><td><code>sys/policies/acl/</code></td><td>Write, read, list, or delete an ACL policy</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-lease">lease</button></td><td><code>sys/leases/</code></td><td>Look up, renew, or revoke a lease</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Pick a child in the tree for details.</p>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/tokens" rel="noopener">Tokens concept</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/policies" rel="noopener">Policies concept</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/lease" rel="noopener">Leases concept</a></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-login" hidden>
+  <h2 tabindex="-1"><code>commands/access/login</code></h2>
+  <p><code>vault login</code> authenticates a user or a machine to Vault. A successful login gives a token, and the CLI keeps that token for later requests.</p>
+  <h3>Default path</h3>
+  <p>The default method is <code>token</code>. It uses no mount. You give it a token as an argument, or type it when asked. Vault then checks the token and stores it.</p>
+  <p>For any other method, <code>login</code> uses the auth method path. By default the path is the method type. With <code>-method=userpass</code>, the path is <code>auth/userpass/</code>. Use <code>-path</code> when the method is enabled at a custom path. The request goes to <code>auth/&lt;path&gt;/login</code>.</p>
+  <p>The flags <code>-no-store</code> and <code>-no-print</code> change what the CLI keeps and shows. <code>VAULT_ADDR</code> sets the server. <code>VAULT_FORMAT</code> sets the output format.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>login</code> (token method)</td><td>Logs in with a token. The default method.</td><td>None. The token is the credential.</td><td><code>vault login</code></td></tr>
+        <tr><td><code>login -method=TYPE</code></td><td>Logs in with an auth method at its default path.</td><td><code>POST /v1/auth/TYPE/login</code></td><td><code>vault login -method=userpass username=my-username</code></td></tr>
+        <tr><td><code>login -method=TYPE -path=PATH</code></td><td>Logs in with a method enabled at a custom path.</td><td><code>POST /v1/auth/PATH/login</code></td><td><code>vault login -method=github -path=github-prod</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Start the dev server with a known root token, then log in with it:</p>
+<pre><code>$ vault server -dev -dev-root-token-id=root
+$ vault login root
+Success! You are now authenticated. The token information displayed below
+is already stored in the token helper. You do NOT need to run "vault login"
+again. Future Vault requests will automatically use this token.
+
+Key                  Value
+---                  -----
+token                root
+token_accessor       6QVYBTBC9kx6Sx7nq8Xq2Vgg
+token_renewable      false
+token_policies       ["root"]
+identity_policies    []
+policies             ["root"]</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/login" rel="noopener">CLI: vault login</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/auth" rel="noopener">HTTP API: auth methods</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/auth" rel="noopener">Auth methods concept</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-token">Token: commands/access/token</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-auth">Auth: commands/mounts/auth</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-token" hidden>
+  <h2 tabindex="-1"><code>commands/access/token</code></h2>
+  <p><code>vault token</code> groups the commands that create, look up, renew, and revoke tokens. It also shows what a token may do on a path.</p>
+  <h3>Default path</h3>
+  <p>Token commands call the <code>auth/token/</code> path. This method is always on, and it has no mount you can change. <code>lookup</code> and <code>capabilities</code> use the local token when you pass no token. <code>renew</code> and <code>revoke</code> need a token, an accessor, or <code>-self</code>.</p>
+  <p>Use <code>-accessor</code> to pass an accessor in place of a token. Use <code>-role</code> with <code>create</code> to create a token from a role. <code>-orphan</code> and <code>-id</code> on <code>create</code> need <code>sudo</code>. <code>VAULT_TOKEN</code> sets the token for each request.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>create</code></td><td>Creates a child token with the policies and TTL you set.</td><td><code>POST /v1/auth/token/create</code>. With <code>-role</code>, <code>POST /v1/auth/token/create/ROLE</code>. With <code>-orphan</code>, <code>POST /v1/auth/token/create-orphan</code>.</td><td><code>vault token create -policy=app-read -ttl=1h</code></td></tr>
+        <tr><td><code>lookup</code></td><td>Shows the details of a token. With no token, shows the local token.</td><td><code>POST /v1/auth/token/lookup</code>. With no token, <code>GET /v1/auth/token/lookup-self</code>.</td><td><code>vault token lookup</code></td></tr>
+        <tr><td><code>renew</code></td><td>Asks Vault to extend a token's TTL. Vault can cap the result.</td><td><code>POST /v1/auth/token/renew</code></td><td><code>vault token renew -increment=1h hvs.EXAMPLE</code></td></tr>
+        <tr><td><code>revoke</code></td><td>Revokes a token and its children. Use <code>-mode=orphan</code> to keep the children.</td><td><code>POST /v1/auth/token/revoke</code>. With <code>-self</code>, <code>POST /v1/auth/token/revoke-self</code>.</td><td><code>vault token revoke -self</code></td></tr>
+        <tr><td><code>capabilities</code></td><td>Shows what a token may do on a path, such as read or deny.</td><td><code>POST /v1/sys/capabilities</code>. With no token, <code>POST /v1/sys/capabilities-self</code>.</td><td><code>vault token capabilities secret/data/app</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Create a token with the <code>default</code> policy on the dev server. Vault prints the token once:</p>
+<pre><code>$ vault token create -policy=default -ttl=1h
+Key                  Value
+---                  -----
+token                hvs.CAESIJ...
+token_accessor       ntL634hzE0CtQnyCIqkxSa82
+token_duration       1h
+token_renewable      true
+token_policies       ["default"]
+identity_policies    []
+policies             ["default"]</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/token" rel="noopener">CLI: vault token</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/token/create" rel="noopener">CLI: vault token create</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/auth/token" rel="noopener">HTTP API: auth/token</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/tokens" rel="noopener">Tokens concept</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/tokens/tokens" rel="noopener">Tutorial: tokens</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-login">Login: commands/access/login</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-policy">Policy: commands/access/policy</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-unwrap">Unwrap: commands/paths/unwrap</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-policy" hidden>
+  <h2 tabindex="-1"><code>commands/access/policy</code></h2>
+  <p><code>vault policy</code> manages ACL policies. A policy is a set of rules. Each rule names a path and the capabilities a token has on it.</p>
+  <h3>Default path</h3>
+  <p>Policy commands use the <code>sys/policies/acl/</code> path. You pass only the policy name, not the full path. <code>write</code> reads the rules from a local file. <code>fmt</code> works on a local file and calls no API. It also overwrites that file with the formatted rules.</p>
+  <p>Policies apply to tokens. Create the policy here, then attach it to a token with <code>vault token create -policy=NAME</code>.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>write</code></td><td>Creates or updates a policy from a file.</td><td><code>POST /v1/sys/policies/acl/:name</code></td><td><code>vault policy write my-policy ./my-policy.hcl</code></td></tr>
+        <tr><td><code>read</code></td><td>Prints the rules of a policy.</td><td><code>GET /v1/sys/policies/acl/:name</code></td><td><code>vault policy read my-policy</code></td></tr>
+        <tr><td><code>list</code></td><td>Lists the policies that are installed.</td><td><code>LIST /v1/sys/policies/acl</code></td><td><code>vault policy list</code></td></tr>
+        <tr><td><code>delete</code></td><td>Deletes a policy by name.</td><td><code>DELETE /v1/sys/policies/acl/:name</code></td><td><code>vault policy delete my-policy</code></td></tr>
+        <tr><td><code>fmt</code></td><td>Formats a local policy file in place.</td><td>None. Local file only.</td><td><code>vault policy fmt my-policy.hcl</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Write a policy that reads one KV path on the dev server, then read it back:</p>
+<pre><code>$ cat app-read.hcl
+path "secret/data/app" {
+  capabilities = ["read"]
+}
+$ vault policy write app-read app-read.hcl
+Success! Uploaded policy: app-read
+$ vault policy read app-read
+path "secret/data/app" {
+  capabilities = ["read"]
+}</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/policy" rel="noopener">CLI: vault policy</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/policies" rel="noopener">HTTP API: sys/policies</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/policies" rel="noopener">Policies concept</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/policies/policies" rel="noopener">Tutorial: policies</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-token">Token: commands/access/token</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-kv">KV: commands/storage/kv</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-lease" hidden>
+  <h2 tabindex="-1"><code>commands/access/lease</code></h2>
+  <p><code>vault lease</code> works with leases on secrets. A lease sets how long a dynamic secret, such as a database user, stays valid. You can look up a lease, renew it, or revoke it.</p>
+  <h3>Default path</h3>
+  <p>Lease commands use the <code>sys/leases/</code> path. They take no mount. You pass the full lease ID. That is the secret path plus an ID, for example <code>database/creds/readonly/LEASE_ID</code>.</p>
+  <p>Leases on tokens are not managed here. Use <code>vault token</code> for those. <code>-prefix</code> on <code>revoke</code> treats the ID as a prefix and revokes every matching lease. <code>-force</code> removes the lease even when the engine fails to revoke the secret. It needs <code>-prefix</code> too.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>lookup</code></td><td>Shows the issue time, expire time, TTL, and whether the lease renews.</td><td><code>POST /v1/sys/leases/lookup</code></td><td><code>vault lease lookup database/creds/readonly/LEASE_ID</code></td></tr>
+        <tr><td><code>renew</code></td><td>Asks Vault to extend a lease. Vault can cap the result. Use <code>-increment</code> to ask for a longer lease.</td><td><code>POST /v1/sys/leases/renew</code></td><td><code>vault lease renew database/creds/readonly/LEASE_ID</code></td></tr>
+        <tr><td><code>revoke</code></td><td>Revokes one lease and its secret. With <code>-prefix</code>, revokes every lease under the path. Use <code>-sync</code> to wait for the result.</td><td><code>POST /v1/sys/leases/revoke</code>. With <code>-prefix</code>, <code>POST /v1/sys/leases/revoke-prefix/:prefix</code>. With <code>-force</code>, <code>POST /v1/sys/leases/revoke-force/:prefix</code>.</td><td><code>vault lease revoke database/creds/readonly/LEASE_ID</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>The dev server does not issue leases by itself. This example assumes a <code>readonly</code> role on the <code>database</code> engine. Read a credential, then look up its lease:</p>
+<pre><code>$ vault read database/creds/readonly
+Key                Value
+---                -----
+lease_id           database/creds/readonly/27e1b9a1-27b8-83d9-9fe0-d99d786bdc83
+lease_duration     10m
+lease_renewable    true
+username           v-root-readonly-x1
+password           A1a-EXAMPLE
+$ vault lease lookup database/creds/readonly/27e1b9a1-27b8-83d9-9fe0-d99d786bdc83
+Key             Value
+---             -----
+expire_time     2021-03-17T11:55:50.755313-05:00
+id              database/creds/readonly/27e1b9a1-27b8-83d9-9fe0-d99d786bdc83
+issue_time      2021-03-17T11:45:50.755312-05:00
+last_renewal    &lt;nil&gt;
+renewable       true
+ttl             9m52s</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/lease" rel="noopener">CLI: vault lease</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/lease/revoke" rel="noopener">CLI: vault lease revoke</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/leases" rel="noopener">HTTP API: sys/leases</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/lease" rel="noopener">Leases concept</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/get-started/understand-static-dynamic-secrets" rel="noopener">Tutorial: static and dynamic secrets</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-secrets">Secrets: commands/mounts/secrets</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-token">Token: commands/access/token</button></li>
+  </ul>
+</div>
+<div class="cl-pane" id="cmd-ops" hidden>
+  <h2 tabindex="-1"><code>commands/ops/</code></h2>
+  <p>The ops group holds the commands that run and maintain the Vault server itself. Use them to start a new cluster, unseal it, rotate its keys, check its state, turn on audit logging and manage namespaces. Most of these commands call the <code>sys/</code> part of the HTTP API.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Command</th><th>Default path</th><th>Use it to</th></tr></thead>
+      <tbody>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-operator">operator</button></td><td>A fixed <code>sys/</code> path for each subcommand</td><td>Start, unseal, seal, rekey and rotate a server</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-status">status</button></td><td><code>sys/seal-status</code></td><td>Check if the server is sealed and how it stores data</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-audit">audit</button></td><td><code>sys/audit</code></td><td>Turn audit devices on and off, and list them</td></tr>
+        <tr><td><button type="button" class="text-link" data-goto="cmd-namespace">namespace</button></td><td>The namespace of your token</td><td>Create, read, change and delete namespaces (Enterprise)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Pick a child in the tree for details.</p>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands" rel="noopener">Vault CLI commands</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/seal" rel="noopener">Seal concepts</a></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-operator" hidden>
+  <h2 tabindex="-1"><code>commands/ops/operator</code></h2>
+  <p><code>vault operator</code> groups the commands that set up and maintain a Vault server. Most users do not need them day to day.</p>
+  <h3>Default path</h3>
+  <p>The operator commands take no path. Each subcommand calls a fixed <code>sys/</code> API path, shown in the table. Set <code>VAULT_ADDR</code> to choose the server. <code>init</code> and <code>unseal</code> need no token. Most other subcommands need a token with the right policy.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>init</code></td><td>Sets up a new cluster. Makes the unseal keys and the root token.</td><td><code>POST /v1/sys/init</code></td><td><code>vault operator init -key-shares=3 -key-threshold=2</code></td></tr>
+        <tr><td><code>unseal</code></td><td>Sends one unseal key. Repeat until the threshold is met.</td><td><code>POST /v1/sys/unseal</code></td><td><code>vault operator unseal</code></td></tr>
+        <tr><td><code>seal</code></td><td>Seals the server. It stops serving requests until you unseal it.</td><td><code>POST /v1/sys/seal</code></td><td><code>vault operator seal</code></td></tr>
+        <tr><td><code>step-down</code></td><td>The active node in an HA cluster gives up leadership.</td><td><code>POST /v1/sys/step-down</code></td><td><code>vault operator step-down</code></td></tr>
+        <tr><td><code>rekey</code></td><td>Makes new unseal keys. Start with <code>-init</code>, then send the old keys.</td><td><code>POST /v1/sys/rekey/init</code>, <code>POST /v1/sys/rekey/update</code></td><td><code>vault operator rekey -init -key-shares=5 -key-threshold=3</code></td></tr>
+        <tr><td><code>generate-root</code></td><td>Makes a new root token from unseal key shares.</td><td><code>POST /v1/sys/generate-root/attempt</code>, <code>POST /v1/sys/generate-root/update</code></td><td><code>vault operator generate-root -init</code></td></tr>
+        <tr><td><code>key-status</code></td><td>Shows the current encryption key term and when it was installed.</td><td><code>GET /v1/sys/key-status</code></td><td><code>vault operator key-status</code></td></tr>
+        <tr><td><code>rotate</code></td><td>Rotates the underlying encryption key.</td><td><code>POST /v1/sys/rotate</code></td><td><code>vault operator rotate</code></td></tr>
+        <tr><td><code>raft</code></td><td>Manages integrated storage: <code>join</code>, <code>list-peers</code>, <code>remove-peer</code> and <code>snapshot</code>. The <code>-non-voter</code> flag of <code>join</code> needs Enterprise.</td><td>For example <code>GET /v1/sys/storage/raft/configuration</code> and <code>POST /v1/sys/storage/raft/join</code></td><td><code>vault operator raft list-peers</code></td></tr>
+        <tr><td><code>migrate</code></td><td>Copies data between storage backends. It runs offline and reads a config file. It does not call the API.</td><td>None</td><td><code>vault operator migrate -config=migrate.hcl</code></td></tr>
+        <tr><td><code>diagnose</code></td><td>Checks a server config file for problems. It runs offline and does not call the API.</td><td>None</td><td><code>vault operator diagnose -config=config.hcl</code></td></tr>
+        <tr><td><code>usage</code></td><td>Prints the client count report for a time range.</td><td><code>GET /v1/sys/internal/counters/activity</code></td><td><code>vault operator usage</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Rotate the encryption key on the dev server, then the key term goes up by one:</p>
+  <pre><code>$ vault operator rotate
+Success! Rotated key
+
+Key Term        2
+Install Time    01 Jan 07 12:30 UTC</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/operator" rel="noopener">CLI: operator</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/init" rel="noopener">API: init</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/rekey" rel="noopener">API: rekey</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/rotate" rel="noopener">API: rotate</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/operations/generate-root" rel="noopener">Tutorial: generate a root token</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/operations/rekeying-and-rotating" rel="noopener">Tutorial: rekey and rotate</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/integrated-storage" rel="noopener">Concept: integrated storage</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-status">Check the server state: commands/ops/status</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-token">Root and other tokens: commands/access/token</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-status" hidden>
+  <h2 tabindex="-1"><code>commands/ops/status</code></h2>
+  <p><code>vault status</code> prints the state of the Vault server. It shows if the server is sealed, if it is initialized, and how it stores data. Run it first when a server does not answer as you expect.</p>
+  <h3>Default path</h3>
+  <p>The command takes no path. It calls <code>GET /v1/sys/seal-status</code>. It prints the same result whether the server is sealed or not. Set <code>VAULT_ADDR</code> to choose the server. Use <code>-format</code>, or <code>VAULT_FORMAT</code>, to print <code>table</code>, <code>json</code> or <code>yaml</code>. The exit code is <code>0</code> when the server is unsealed, <code>2</code> when it is sealed and <code>1</code> on an error.</p>
+  <h3>Subcommands</h3>
+  <p>The command has no subcommands. One row shows the whole command.</p>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>(none)</td><td>Prints the seal state, the storage type and the HA state of the server.</td><td><code>GET /v1/sys/seal-status</code></td><td><code>vault status</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <pre><code>$ vault status
+Key             Value
+---             -----
+Seal Type       shamir
+Initialized     true
+Sealed          false
+Total Shares    1
+Threshold       1
+Storage Type    inmem
+HA Enabled      false</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/status" rel="noopener">CLI: status</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/seal-status" rel="noopener">API: seal-status</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/seal" rel="noopener">Concept: seal</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-operator">Change the seal state: commands/ops/operator</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-ops">The ops group: commands/ops/</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-audit" hidden>
+  <h2 tabindex="-1"><code>commands/ops/audit</code></h2>
+  <p><code>vault audit</code> turns audit devices on and off. An audit device writes a log entry for each request and each response that Vault handles.</p>
+  <h3>Default path</h3>
+  <p>An audit device mounts at a path. If you pass no <code>-path</code>, the path is the device type with a slash. For example, <code>vault audit enable file</code> mounts at <code>file/</code>. Use <code>-path=audit/file</code> to pick another path. <code>disable</code> takes the same path, such as <code>file/</code>. The commands call the <code>sys/audit</code> API. Set <code>VAULT_ADDR</code> to choose the server.</p>
+  <p>Vault refuses API requests when no enabled audit device can write. Enable at least two devices.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>enable</code></td><td>Turns on an audit device of a given type, such as <code>file</code>, <code>socket</code> or <code>syslog</code>.</td><td><code>POST /v1/sys/audit/:path</code></td><td><code>vault audit enable file file_path=/tmp/vault-audit.log</code></td></tr>
+        <tr><td><code>disable</code></td><td>Turns off the audit device at a path.</td><td><code>DELETE /v1/sys/audit/:path</code></td><td><code>vault audit disable file/</code></td></tr>
+        <tr><td><code>list</code></td><td>Lists the active devices. <code>-detailed</code> adds replication and options.</td><td><code>GET /v1/sys/audit</code></td><td><code>vault audit list -detailed</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Turn on a file device, list it, then turn it off:</p>
+  <pre><code>$ vault audit enable file file_path=/tmp/vault-audit.log
+Success! Enabled the file audit device at: file/
+
+$ vault audit list
+Path     Type    Description
+----     ----    -----------
+file/    file    n/a
+
+$ vault audit disable file/
+Success! Disabled audit device (if it was enabled) at: file/</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/audit/enable" rel="noopener">CLI: audit enable</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/audit/list" rel="noopener">CLI: audit list</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/audit/disable" rel="noopener">CLI: audit disable</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/audit" rel="noopener">API: audit</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/audit" rel="noopener">Concept: audit logging</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/audit/file" rel="noopener">Audit file device</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/monitoring/blocked-audit-devices" rel="noopener">Tutorial: blocked audit devices</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-status">Check the server state: commands/ops/status</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-operator">Seal and unseal: commands/ops/operator</button></li>
+  </ul>
+</div>
+
+<div class="cl-pane" id="cmd-namespace" hidden>
+  <h2 tabindex="-1"><code>commands/ops/namespace</code></h2>
+  <p><code>vault namespace</code> creates, reads, changes and deletes namespaces. A namespace is a separate part of Vault with its own mounts and policies. Namespaces need Vault Enterprise.</p>
+  <h3>Default path</h3>
+  <p>The commands work in the namespace that your token belongs to. A path you pass, such as <code>ns1/</code>, is relative to that namespace. Set <code>VAULT_NAMESPACE</code> to run a command in another namespace. Set <code>VAULT_ADDR</code> to choose the server.</p>
+  <h3>Subcommands</h3>
+  <div class="table-wrap">
+    <table class="stack">
+      <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><code>create</code></td><td>Creates a child namespace. Enterprise.</td><td><code>POST /v1/sys/namespaces/:path</code></td><td><code>vault namespace create ns1/</code></td></tr>
+        <tr><td><code>delete</code></td><td>Deletes a child namespace. Enterprise.</td><td><code>DELETE /v1/sys/namespaces/:path</code></td><td><code>vault namespace delete ns1/</code></td></tr>
+        <tr><td><code>list</code></td><td>Lists the child namespaces. <code>-detailed</code> adds IDs and custom metadata. Enterprise.</td><td><code>LIST /v1/sys/namespaces</code></td><td><code>vault namespace list -detailed</code></td></tr>
+        <tr><td><code>lookup</code></td><td>Reads the information of a namespace. Enterprise.</td><td><code>GET /v1/sys/namespaces/:path</code></td><td><code>vault namespace lookup ns1/</code></td></tr>
+        <tr><td><code>patch</code></td><td>Changes the custom metadata of a namespace. Enterprise.</td><td><code>PATCH /v1/sys/namespaces/:path</code></td><td><code>vault namespace patch -custom-metadata=bar=123 ns1/</code></td></tr>
+        <tr><td><code>lock</code></td><td>Locks the API of the namespace, or of a child path. The command returns a key. Enterprise.</td><td><code>POST /v1/sys/namespaces/api-lock/lock</code></td><td><code>vault namespace lock ns1/</code></td></tr>
+        <tr><td><code>unlock</code></td><td>Opens the API again. You need the key from <code>lock</code>. Enterprise.</td><td><code>POST /v1/sys/namespaces/api-lock/unlock</code></td><td><code>vault namespace unlock -unlock-key=&lt;unlock key&gt; ns1/</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Example</h3>
+  <p>Create a namespace, list the children of the current namespace, then delete the new one. Run these on a Vault Enterprise dev server. The open source build does not run namespace commands.</p>
+  <pre><code>$ vault namespace create ns1/
+$ vault namespace list
+$ vault namespace delete ns1/</code></pre>
+  <h3>References</h3>
+  <ul class="refs">
+    <li><a href="https://developer.hashicorp.com/vault/docs/commands/namespace" rel="noopener">CLI: namespace</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/api-docs/system/namespaces" rel="noopener">API: namespaces</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/enterprise/namespaces" rel="noopener">Enterprise: namespaces</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/docs/concepts/namespace-api-lock" rel="noopener">Concept: namespace API lock</a></li>
+    <li><a href="https://developer.hashicorp.com/vault/tutorials/enterprise/namespace-structure" rel="noopener">Tutorial: namespace structure</a></li>
+  </ul>
+  <h3>Related</h3>
+  <ul class="related-list">
+    <li><button type="button" class="text-link" data-goto="cmd-login">Log in to a namespace: commands/access/login</button></li>
+    <li><button type="button" class="text-link" data-goto="cmd-auth">Auth methods in a namespace: commands/mounts/auth</button></li>
+  </ul>
+</div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <footer class="site-foot">
@@ -1228,7 +2190,7 @@ postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
 
 <dialog class="palette" id="palette" aria-label="Search the cheat sheet">
   <div class="palette-field">
-    <input id="palette-input" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search views, paths, concepts and clients" placeholder="Search views, paths, concepts, clients" autocomplete="off" spellcheck="false">
+    <input id="palette-input" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search views, paths, concepts, clients and commands" placeholder="Search views, paths, concepts, clients, commands" autocomplete="off" spellcheck="false">
     <kbd>Esc</kbd>
   </div>
   <ul class="palette-list" id="palette-list" role="listbox" aria-label="Results"></ul>
