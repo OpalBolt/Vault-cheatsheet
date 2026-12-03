@@ -1236,11 +1236,11 @@ function showNode(node, button) {
   const sample = NODE_EXAMPLES[node.path];
   const sampleParts = [];
   if (sample) {
-    sampleParts.push(el("h4", null, "Why / when"), el("p", null, sample.why));
-    if (sample.example) sampleParts.push(el("h4", null, "Example"), codeBlock(sample.example));
+    sampleParts.push(el("h3", null, "Why / when"), el("p", null, sample.why));
+    if (sample.example) sampleParts.push(el("h3", null, "Example"), codeBlock(sample.example));
     if (sample.response) {
       sampleParts.push(
-        el("h4", null, "Expected response"),
+        el("h3", null, "Output"),
         codeBlock(sample.response),
         el("p", { class: "muted" }, "Output is abridged; yours will have different ids, tokens and times.")
       );
@@ -1250,10 +1250,10 @@ function showNode(node, button) {
   const links = NODE_LINKS[node.path];
   const linkParts = links
     ? [
-      el("h4", null, "How to find valid names"),
+      el("h3", null, "How to find valid names"),
       el("p", null, links.find),
       ...links.findCmds.map(codeBlock),
-      el("h4", null, "Related paths"),
+      el("h3", null, "Related"),
       el("ul", { class: "related-list" }, ...links.links.map(relatedItem))
     ]
     : [];
@@ -1267,13 +1267,14 @@ function showNode(node, button) {
     ...(back ? [back] : []),
     el("h2", { tabindex: "-1" }, el("code", null, node.path + (node.kids ? "/" : ""))),
     el("p", null, node.what),
-    ...sampleParts,
-    ...linkParts,
-    el("h4", null, "CLI"),
+    ...sampleParts.slice(0, 2),
+    el("h3", null, "Commands"),
     cmds,
-    el("h4", null, "API path"),
+    el("h3", null, "API path"),
     el("p", null, el("code", null, node.api || "(none)")),
-    el("p", { class: "muted" }, "The CLI and the API call the same path. Only the method and the path matter.")
+    el("p", { class: "muted" }, "The CLI and the API call the same path. Only the method and the path matter."),
+    ...sampleParts.slice(2),
+    ...linkParts
   );
 }
 
@@ -1467,7 +1468,7 @@ const columns = document.getElementById("columns");
 columns.replaceChildren(
   ...MOUNT_MAP.map((col) =>
     el("div", { class: "card" },
-      el("h2", null, col.title),
+      el("h3", null, col.title),
       el("ul", null, ...col.items.map(([path, desc]) =>
         el("li", null, el("code", null, path), ` ${desc}`)
       )),
@@ -1622,7 +1623,7 @@ function showFlowStep(index, button) {
   flowDetail.replaceChildren(
     el("h2", null, `${index + 1}. ${step.name}`),
     el("p", null, step.what),
-    el("h4", null, "Example"),
+    el("h3", null, "Example"),
     codeBlock(step.example),
     el("p", { class: "muted" }, step.note)
   );
@@ -2461,17 +2462,17 @@ function renderStep(step, index) {
   const card = el("li", { class: "card walk-card" },
     el("h2", null, `${index}. ${step.title}`),
     el("p", { class: "walk-goal" }, el("strong", null, "Goal: "), step.goal),
-    el("div", { class: "walk-head" }, el("h4", null, "Commands"), copyButton(step.commands, pre)),
+    el("div", { class: "walk-head" }, el("h3", null, "Commands"), copyButton(step.commands, pre)),
     pre,
-    el("h4", null, "What you should see"),
+    el("h3", null, "What you should see"),
     codeBlock(step.see),
-    el("h4", null, "What just happened"),
+    el("h3", null, "What just happened"),
     step.segments
       ? el("p", { class: "formula mono" }, ...step.segments.map(([kind, text]) => el("span", { class: `seg-${kind}` }, text)))
       : null,
     ...step.happened.map((text) => el("p", null, ...inline(text))),
     step.note ? el("div", { class: "callout" }, ...inline(step.note)) : null,
-    el("h4", null, "Check it"),
+    el("h3", null, "Check it"),
     codeBlock(step.check),
     el("div", { class: "link-row" },
       el("span", { class: "muted" }, "See in Path anatomy:"),
@@ -2552,12 +2553,20 @@ document.getElementById("view-templates").addEventListener("click", (event) => {
 
 /* ---------- open view from the URL ---------- */
 
+// Returns true when the hash named a view; other hashes are in-page anchors and keep their scroll.
 function openFromHash() {
   const fromHash = document.getElementById(`tab-${location.hash.slice(1)}`);
-  if (fromHash && tabs.includes(fromHash)) selectTab(fromHash, false);
+  if (!fromHash || !tabs.includes(fromHash)) return false;
+  selectTab(fromHash, false);
+  return true;
 }
 openFromHash();
-window.addEventListener("hashchange", () => { openFromHash(); window.scrollTo({ top: 0 }); });
+// Lands focus on the new view, so a keyboard user who follows a Related or Next link is not left in a hidden panel.
+window.addEventListener("hashchange", () => {
+  if (!openFromHash()) return;
+  window.scrollTo({ top: 0 });
+  document.getElementById("main").focus({ preventScroll: true });
+});
 
 /* ---------- command palette: jump to any view, path, concept, step or client ---------- */
 
@@ -2608,7 +2617,7 @@ function buildIndex() {
   }
   const statics = document.querySelectorAll('.panel :is(h2, h3):not(.view-title), .panel details.figure > summary');
   for (const head of statics) {
-    if (head.closest(".cl-pane, #detail, #concept-detail, #flow-detail, .walk-card, #columns")) continue;
+    if (head.closest(".explorer-detail, .walk-card, #columns, .view-foot")) continue;
     const isFig = head.tagName === "SUMMARY";
     items.push({
       kind: isFig ? "Diagram" : "Section", label: head.textContent.replace(/^Diagram: /, "").trim(),
