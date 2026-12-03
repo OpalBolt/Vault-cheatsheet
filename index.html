@@ -222,6 +222,7 @@
     <button class="tab" role="tab" id="tab-concepts" aria-controls="view-concepts" aria-selected="false" tabindex="-1">5. Concepts &amp; discovery</button>
     <button class="tab" role="tab" id="tab-walkthrough" aria-controls="view-walkthrough" aria-selected="false" tabindex="-1">6. Walkthrough</button>
     <button class="tab" role="tab" id="tab-clients" aria-controls="view-clients" aria-selected="false" tabindex="-1">7. Clients</button>
+    <button class="tab" role="tab" id="tab-templates" aria-controls="view-templates" aria-selected="false" tabindex="-1">8. Templates</button>
   </nav>
 </header>
 
@@ -1166,6 +1167,137 @@ print(resp["data"]["data"])</code></pre>
           </ul>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- View 8: Templates -->
+  <section class="panel" role="tabpanel" id="view-templates" aria-labelledby="tab-templates" hidden>
+    <div class="card explainer">
+      <h2>Templates</h2>
+      <p>A template is a text file with placeholders. A tool fills the placeholders with secrets from Vault and writes the result to disk. The app reads a normal file and never talks to Vault.</p>
+      <p class="muted">Use <code>{{ ... }}</code> for each placeholder. The syntax is Go template syntax with extra functions, such as <code>secret</code>.</p>
+    </div>
+    <div class="card">
+      <h3>Where does it run?</h3>
+      <p><strong>Not on the Vault server.</strong> The server has no template feature. A template tool runs on the machine that runs your app, next to it. It calls the Vault API over the network, then writes a file on that machine.</p>
+      <pre><code>Vault server                    App machine (VM, container, pod)
++-------------+   HTTPS API    +--------------------------------+
+| secret/app  | &lt;------------- | Vault Agent  (template, token) |
++-------------+  read secret   |      |                         |
+                               |      v  writes file            |
+                               | /run/app/app.env               |
+                               |      ^  reads file             |
+                               |   your app (no Vault code)     |
+                               +--------------------------------+</code></pre>
+      <p class="muted">The tool needs three things: a network path to Vault, a way to log in, and a policy that allows reading the secret.</p>
+    </div>
+
+
+    <div class="columns">
+      <div class="card">
+        <h3>Where they are used</h3>
+        <ul>
+          <li><strong>Vault Agent:</strong> <code>template</code> blocks in the Agent config.</li>
+          <li><strong>consul-template:</strong> the standalone tool, with a token you supply.</li>
+          <li><strong>Agent Injector:</strong> annotations on a Kubernetes pod.</li>
+          <li><strong>Secrets Operator:</strong> templates in the secret transformation of a custom resource.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>When to use them</h3>
+        <ul>
+          <li>The app needs a config file, not an API call.</li>
+          <li>The file mixes secrets with plain settings.</li>
+          <li>The file must change when a secret or lease changes.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What the tool does</h3>
+        <ul>
+          <li>Reads the secret with its token.</li>
+          <li>Renders the file to <code>destination</code>.</li>
+          <li>Renders again when the secret changes or a lease nears its end.</li>
+          <li>Can run a command after each render.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>How to use it, step by step</h3>
+      <p>This example uses Vault Agent. Steps 1 and 2 run once, against the Vault server. Steps 3 to 6 run on the app machine.</p>
+      <ol>
+        <li><strong>Store the secret</strong> (admin, on the server side):
+          <pre><code>vault kv put secret/app user=app pass=s3cret</code></pre></li>
+        <li><strong>Give the app a login.</strong> Write a policy that reads the secret and attach it to an AppRole:
+          <pre><code>vault policy write app - &lt;&lt;'EOT'
+path "secret/data/app" { capabilities = ["read"] }
+EOT
+vault auth enable approle
+vault write auth/approle/role/app token_policies=app
+vault read -field=role_id auth/approle/role/app/role-id
+vault write -f -field=secret_id auth/approle/role/app/secret-id</code></pre>
+          Copy the role ID and the secret ID to the app machine, for example into <code>/etc/vault/role_id</code> and <code>/etc/vault/secret_id</code>.</li>
+        <li><strong>Install the <code>vault</code> binary</strong> on the app machine. Agent is part of it.</li>
+        <li><strong>Write the template file</strong>, <code>/etc/vault/app.env.ctmpl</code>. See the showcase below.</li>
+        <li><strong>Write the Agent config</strong>, <code>/etc/vault/agent.hcl</code>. It says where Vault is, how to log in, and which template to render:
+          <pre><code>vault {
+  address = "https://vault.example.com:8200"
+}
+
+auto_auth {
+  method "approle" {
+    config = {
+      role_id_file_path   = "/etc/vault/role_id"
+      secret_id_file_path = "/etc/vault/secret_id"
+    }
+  }
+}
+
+template {
+  source      = "/etc/vault/app.env.ctmpl"
+  destination = "/run/app/app.env"
+  perms       = "0600"
+  command     = "systemctl reload app"
+}</code></pre></li>
+        <li><strong>Run Agent and point your app at the file:</strong>
+          <pre><code>vault agent -config=/etc/vault/agent.hcl
+cat /run/app/app.env     # the rendered secrets</code></pre>
+          Your app reads <code>/run/app/app.env</code> as an env file or config file. In production, run Agent as a service, for example a systemd unit, so it keeps the file fresh.</li>
+      </ol>
+      <p class="muted">With KV v2, the <code>secret</code> function needs the <code>data</code> segment in the path: <code>secret/data/app</code>. The values sit under <code>.Data.data</code>. The policy path uses <code>data</code> too.</p>
+      <p class="muted">By default, Agent deletes the secret ID file after it reads it. See the Vault Agent pane for the lab setting.</p>
+      <p><strong>Quick try without Agent:</strong> <code>consul-template</code> does the same job with <code>VAULT_TOKEN</code> set: <code>consul-template -template "app.env.ctmpl:app.env" -once</code></p>
+    </div>
+
+    <div class="card">
+      <h3>Showcase</h3>
+      <p>One template, and the file it produces.</p>
+      <div class="compare">
+        <div>
+          <h4>Template: <code>app.env.ctmpl</code></h4>
+          <pre><code>{{ with secret "secret/data/app" }}
+DB_USER={{ .Data.data.user }}
+DB_PASS={{ .Data.data.pass }}
+{{ end }}
+LOG_LEVEL=info</code></pre>
+        </div>
+        <div>
+          <h4>Result: <code>app.env</code></h4>
+          <pre><code>DB_USER=app
+DB_PASS=s3cret
+LOG_LEVEL=info</code></pre>
+        </div>
+      </div>
+      <h4>Dynamic secret</h4>
+      <p>Template functions also read dynamic engines. Each render gets a lease, and the tool renews it or rerenders the file.</p>
+      <pre><code>{{ with secret "database/creds/readonly" }}
+postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
+{{ end }}</code></pre>
+      <h4>Related</h4>
+      <ul class="related-list">
+        <li><button type="button" class="text-link" data-goto="cl-ap-agent">Vault Agent: clients/agent-and-proxy/vault-agent</button></li>
+        <li><button type="button" class="text-link" data-goto="cl-tools-consul-template">consul-template: clients/tools/consul-template</button></li>
+      </ul>
     </div>
   </section>
 
@@ -3713,6 +3845,14 @@ document.getElementById("view-clients").addEventListener("click", (event) => {
   if (target) showClientPane(target.dataset.goto, !target.classList.contains("node"));
 });
 showClientPane("cl-root", false);
+
+// Template links jump to the Clients tab, then open the pane.
+document.getElementById("view-templates").addEventListener("click", (event) => {
+  const target = event.target.closest("[data-goto]");
+  if (!target) return;
+  selectTab(document.getElementById("tab-clients"));
+  showClientPane(target.dataset.goto, true);
+});
 </script>
 </body>
 </html>
