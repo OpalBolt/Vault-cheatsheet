@@ -77,6 +77,10 @@
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: .9rem 1rem; min-width: 0; }
   .callout { border-left: 4px solid var(--accent); padding: .4rem .8rem; background: var(--card); border-radius: 0 6px 6px 0; margin: .8rem 0; }
   .muted { color: var(--muted); }
+  /* One vertical rhythm for everything stacked directly in a panel */
+  .panel > :is(.card, .split, .columns, .compare, .callout, .flow, .walk-list) { margin-top: 1rem; margin-bottom: 0; }
+  .panel > h2 { margin-top: 1.5rem; }
+  .panel > :first-child { margin-top: 0; }
 
   /* View 1: tree */
   .split { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -97,7 +101,6 @@
   .cmd-list { margin: 0; padding: 0; list-style: none; }
   .cmd-list li { margin: .3rem 0; }
 
-  .splitter-box { margin-top: 1.5rem; }
   .splitter-box input {
     width: 100%; font: .95rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: .5rem .6rem;
     border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg);
@@ -107,7 +110,7 @@
   .split-out ul { padding-left: 1.2rem; margin: .3rem 0; }
 
   /* View 2: mount map */
-  .columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+  .columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
   .columns > * { min-width: 0; }
   @media (max-width: 800px) { .columns { grid-template-columns: minmax(0, 1fr); } }
   .columns ul { padding-left: 1rem; margin: .4rem 0; }
@@ -116,7 +119,6 @@
   th, td { text-align: left; vertical-align: top; padding: .5rem .5rem; border-bottom: 1px solid var(--border); }
   th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
   .table-wrap { overflow-x: auto; min-width: 0; max-width: 100%; }
-  .explainer { margin-bottom: 1.5rem; }
 
   /* View 3: flow */
   .flow { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; align-items: stretch; }
@@ -131,20 +133,18 @@
   }
   .step .n { display: block; font-size: .75rem; color: var(--muted); }
   .step[aria-pressed="true"] { border-color: var(--accent); }
-  .flow-detail { margin-top: 1rem; min-width: 0; }
-  .policy-box { margin-top: 1.2rem; transition: opacity .2s; }
+  .flow-detail { min-width: 0; }
+  .policy-box { transition: opacity .2s; }
   .policy-box.is-dimmed { border-style: dashed; }
   @media (max-width: 800px) { .flow li:not(:last-child)::after { content: none; } }
 
   /* View 4: static vs dynamic */
-  .compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+  .compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
   .compare > * { min-width: 0; }
   @media (max-width: 800px) { .compare { grid-template-columns: minmax(0, 1fr); } }
   .compare h2 { margin-bottom: .2rem; }
-  .lease-box { margin-top: 1rem; }
 
   /* View 5: concepts */
-  .discover-box { margin-bottom: 1.2rem; }
   .discover-box ul, .discover-box ol { padding-left: 1.2rem; margin: .3rem 0; }
   .discover-box li { margin: .35rem 0; }
   .concept-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
@@ -168,8 +168,8 @@
   .walk-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0 0; }
   progress { width: min(320px, 100%); accent-color: var(--accent); }
   .walk-list { list-style: none; margin: 1rem 0 1.5rem; padding: 0; display: flex; flex-direction: column; gap: .9rem; }
-  .walk-card { border-left: 4px solid var(--border); min-width: 0; }
-  .walk-card.is-done { border-left-color: var(--name); }
+  .walk-card { min-width: 0; }
+  .walk-card.is-done { border-color: var(--name); }
   .walk-card h2 { margin-bottom: .2rem; }
   .walk-card h4 { margin-top: .9rem; }
   .walk-goal { margin: .2rem 0 0; }
@@ -193,7 +193,6 @@
   .back-btn { margin-bottom: .6rem; }
   .done-row { display: flex; align-items: center; gap: .5rem; margin-top: .9rem; font-weight: 600; }
   .done-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
-  .recap-box { margin-top: 1rem; }
 
   details.figure { margin: 1rem 0; border-top: 1px solid var(--border); padding-top: .5rem; }
   details.figure > summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: .25rem 0; }
@@ -342,7 +341,7 @@ vault kv metadata put -max-versions=3 team-b/app/db  # setting on one secret</co
     <div class="columns" id="columns"></div>
     <div class="callout"><strong>Always mounted:</strong> <code>sys/</code>, <code>identity/</code>, <code>cubbyhole/</code> (per-token private storage). Vault does not let you disable, move or tune them.</div>
 
-    <h2 style="margin-top:1.5rem">"Role" means different things</h2>
+    <h2>"Role" means different things</h2>
     <p>A role is a named configuration stored at <code>&lt;mount&gt;/role(s)/&lt;name&gt;</code>. Its meaning depends on the mount it sits on. The word alone is not enough; always name the mount.</p>
     <div class="table-wrap card">
       <table>
@@ -482,7 +481,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
       <div class="card" id="concept-detail" aria-live="polite"></div>
     </div>
 
-    <section class="card explainer" aria-labelledby="kv-title" style="margin-top:1.5rem">
+    <section class="card explainer" aria-labelledby="kv-title">
       <h2 id="kv-title">KV v2 at a glance</h2>
       <p>The concepts above use KV v2 as their running example. The dev server mounts it at <code>secret/</code>. Each secret keeps versions. Each path below does one job.</p>
       <div class="table-wrap">
@@ -522,7 +521,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
       </details>
     </section>
 
-    <section class="card discover-box" aria-labelledby="discover-title" style="margin-top:1.5rem">
+    <section class="card discover-box" aria-labelledby="discover-title">
       <h2 id="discover-title">How to discover anything in Vault</h2>
       <p>Most of the time the hard part is knowing where to look. These commands work on the dev server. Use them before you guess a path.</p>
       <ul>
