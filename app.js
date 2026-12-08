@@ -87,6 +87,7 @@ const TREE = [
   {
     seg: "sys", what: "Vault's own admin API. Manages policies, mounts, auth methods, tokens and leases. It is not a secrets engine.",
     cli: ["vault secrets list", "vault auth list", "vault policy list"], api: "/v1/sys/...",
+    oss: "Everything here works in open source Vault except replication. Replication needs Vault Enterprise or HCP Vault Dedicated.",
     kids: [
       {
         seg: "policies", what: "Policy management. Each named policy lives under acl/.",
@@ -179,6 +180,7 @@ const TREE = [
   {
     seg: "auth", what: "Auth methods. Each mount under auth/ is one way to log in. It checks who the caller is and issues a token.",
     cli: ["vault auth list"], api: "/v1/auth/<method>/...",
+    oss: "Everything here works in open source Vault. AppRole, userpass and token auth are built in, so these commands run on any Vault.",
     kids: [
       {
         seg: "approle", what: "AppRole auth method, for apps and machines. Logs in with a role ID and a secret ID.",
@@ -241,6 +243,7 @@ const TREE = [
   },
   {
     seg: "secret", what: "KV secrets engine, version 2, mounted at secret/. Holds static secrets. The dev server mounts it for you.",
+    oss: "Everything here works in open source Vault. KV version 2 is built in, and the dev server mounts it at secret/, so these commands run on any Vault.",
     cli: ["vault kv put secret/app key=value", "vault kv get secret/app"], api: "/v1/secret/data/..., /v1/secret/metadata/...",
     kids: [
       {
@@ -268,6 +271,7 @@ const TREE = [
   },
   {
     seg: "database", what: "Database secrets engine. Dynamic secrets (roles/ and creds/) create short-lived database users on request. Static roles (static-roles/ and static-creds/) keep one existing user and rotate its password.",
+    oss: "Everything here works in open source Vault. Dynamic creds, static roles and root rotation are built into the database engine, so these commands run on any Vault. A few plugins, such as Oracle, need Vault Enterprise.",
     cli: ["vault secrets enable database"], api: "/v1/database/...",
     kids: [
       {
@@ -352,6 +356,7 @@ const TREE = [
   },
   {
     seg: "pki", what: "PKI secrets engine. Issues X.509 certificates.",
+    oss: "Everything here works in open source Vault. Certificate roles and issuing are built into the PKI engine, so these commands run on any Vault.",
     cli: ["vault secrets enable pki"], api: "/v1/pki/...",
     kids: [
       {
@@ -380,6 +385,7 @@ const TREE = [
   {
     seg: "aws", what: "AWS secrets engine. Creates temporary AWS credentials. Dynamic, like database creds.",
     cli: ["vault secrets enable aws"], api: "/v1/aws/...",
+    oss: "Everything here works in open source Vault. The AWS secrets engine is built in, so these commands run on any Vault.",
     kids: [
       {
         seg: "roles", what: "AWS roles. Define the IAM policy used for the temporary keys.",
@@ -396,6 +402,7 @@ const TREE = [
   {
     seg: "identity", what: "Built-in identity store, like sys/. Not a secrets engine. Holds entities and aliases.",
     cli: ["vault list identity/entity/id"], api: "/v1/identity/...",
+    oss: "Everything here works in open source Vault. Entities and entity aliases are built in, so these commands run on any Vault.",
     kids: [
       {
         seg: "entity", what: "One record per person or machine. It groups all the aliases that belong to that identity.",
@@ -411,6 +418,7 @@ const TREE = [
   {
     seg: "cubbyhole", what: "Per-token private storage. Built into every Vault and cannot be disabled. Each token sees only its own cubbyhole; no other token, not even root, can read it.",
     cli: ["vault list cubbyhole/"], api: "LIST /v1/cubbyhole/",
+    oss: "Everything here works in open source Vault. The cubbyhole engine is built into every Vault and cannot be disabled, so these commands run on any Vault.",
     kids: [
       {
         seg: "<name>", what: "One entry in your own cubbyhole. It has no lease and no versions, and it is destroyed when your token expires or is revoked.",
@@ -1354,17 +1362,23 @@ const nodeByPath = new Map();
 const linkTrail = [];
 let currentNode = null;
 
-function assignPaths(nodes, parentPath, parentEnt) {
+function assignPaths(nodes, parentPath, parentEnt, parentOss) {
   for (const node of nodes) {
     node.path = parentPath ? `${parentPath}/${node.seg}` : node.seg;
     node.ent = node.ent || parentEnt;
-    if (node.kids) assignPaths(node.kids, node.path, node.ent);
+    node.oss = node.oss || parentOss;
+    if (node.kids) assignPaths(node.kids, node.path, node.ent, node.oss);
   }
 }
 
 // Enterprise-only nodes get a blue box and a tag. Children inherit both from their parent.
+// An ent note wins over an inherited oss note, so Enterprise subtrees stay blue.
 function entBox(text) {
   return el("div", { class: "callout ent" }, el("strong", null, "Enterprise:"), " ", text);
+}
+
+function ossBox(text) {
+  return el("div", { class: "callout oss" }, el("strong", null, "Open source:"), " ", text);
 }
 
 function renderTree(nodes) {
@@ -1427,7 +1441,7 @@ function showNode(node, button) {
   detail.replaceChildren(
     ...(back ? [back] : []),
     el("h2", { tabindex: "-1" }, el("code", null, node.path + (node.kids ? "/" : ""))),
-    node.ent ? entBox(node.ent) : null,
+    node.ent ? entBox(node.ent) : node.oss ? ossBox(node.oss) : null,
     el("p", null, node.what),
     ...sampleParts.slice(0, 2),
     el("h3", null, "Commands"),
@@ -2670,7 +2684,7 @@ function renderWalkthrough() {
 
 /* ---------- init ---------- */
 
-assignPaths(TREE, "", null);
+assignPaths(TREE, "", null, null);
 document.querySelectorAll("pre").forEach(trackPre);
 (function indexNodes(nodes) {
   for (const node of nodes) {

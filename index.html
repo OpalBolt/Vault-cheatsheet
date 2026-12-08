@@ -44,6 +44,9 @@
     <header class="view-head">
       <h2 class="view-title">Path anatomy</h2>
       <p class="lede">The top level has three kinds of mount: <strong>sys/</strong> (Vault's admin API), <strong>auth/&lt;method&gt;/</strong> (identities) and everything else, which is a secrets engine.</p>
+      <div class="callout ent">
+        <strong>Enterprise/HCP only:</strong> namespaces prefix every path. <code>secret/data/app</code> in namespace <code>team-a</code> becomes <code>team-a/secret/data/app</code>. Set it with <code>-namespace=team-a</code> or <code>VAULT_NAMESPACE=team-a</code>. Open source Vault has no namespaces.
+      </div>
       <p class="muted">Click a node to see what it is, the CLI commands that reach it, and the API path.</p>
     </header>
     <details class="figure">
@@ -72,9 +75,6 @@
       </div>
     </section>
 
-    <div class="callout ent">
-      <strong>Enterprise/HCP only:</strong> namespaces prefix every path. <code>secret/data/app</code> in namespace <code>team-a</code> becomes <code>team-a/secret/data/app</code>. Set it with <code>-namespace=team-a</code> or <code>VAULT_NAMESPACE=team-a</code>. Open source Vault has no namespaces.
-    </div>
     <footer class="view-foot">
       <p class="muted">Related</p>
       <ul class="related-list">
@@ -574,6 +574,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
       <div class="explorer-detail card" id="cl-detail" aria-live="polite">
         <div class="cl-pane" id="cl-root">
           <h2 tabindex="-1"><code>clients/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> every client in this tree works with open source Vault. None of them need Enterprise.</div>
           <p>Pick the client by where your app runs. Each group in the tree has a comparison table. Each leaf is one client.</p>
           <div class="table-wrap">
             <table>
@@ -610,6 +611,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
         
         <div class="cl-pane" id="cl-ap-agent" hidden>
           <h2 tabindex="-1"><code>clients/agent-and-proxy/vault-agent</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> Vault Agent ships in open source Vault. Auto-auth, templates, the file sink and the process supervisor all work without an Enterprise license.</div>
           <p>Vault Agent is the <code>vault</code> binary run next to an app. It logs in, renders secrets into files or env vars, so the app does not call Vault.</p>
           <h3>Why / when</h3>
           <p>Start it with <code>vault agent -config=agent.hcl</code>. It has three main jobs:</p>
@@ -664,6 +666,7 @@ template {
         
         <div class="cl-pane" id="cl-ap-proxy" hidden>
           <h2 tabindex="-1"><code>clients/agent-and-proxy/vault-proxy</code></h2>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> caching static KV secrets with <code>cache_static_secrets</code> needs Vault Enterprise. The proxy, auto-auth, the API proxy, and caching of tokens and dynamic secrets work in open source Vault.</div>
           <p>Vault Proxy is the <code>vault</code> binary run next to an app as an API proxy. It does auto-auth and adds the token to the app's requests. It does not render templates.</p>
           <h3>Why / when</h3>
           <p>Vault Proxy is available from Vault 1.14. Start it with <code>vault proxy -config=proxy.hcl</code>. It does auto-auth, an API proxy, and response caching.</p>
@@ -680,6 +683,7 @@ template {
         <div class="cl-pane" id="cl-k8s" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/</code></h2>
           <div class="callout oss"><strong>Open source:</strong> all three Kubernetes tools work in open source Vault.</div>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> Vault namespaces. A Kubernetes namespace is not a Vault namespace. Open source Vault has no Vault namespaces, and these three tools do not need them.</div>
           <p>Three tools put Vault secrets into pods. Each one calls the Vault HTTP API with a <strong>token</strong>. All three get that token the same way: through the <strong>kubernetes auth method</strong>. Each one installs with a HashiCorp Helm chart. None stores a Vault token in the pod spec.</p>
           <div class="table-wrap">
             <table>
@@ -695,11 +699,11 @@ template {
             </table>
           </div>
           <p class="muted">Pick a child in the tree for details.</p>
-          <div class="callout ent"><strong>Enterprise/HCP:</strong> Vault namespaces. A Kubernetes namespace is not a Vault namespace. Open source Vault has no Vault namespaces, and these three tools do not need them.</div>
         </div>
         
         <div class="cl-pane" id="cl-k8s-auth" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/kubernetes-auth</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> The kubernetes auth method ships in open source Vault. Enabling it, setting the config, creating roles and logging in all work without an Enterprise license.</div>
           <p>The kubernetes auth method. Each integration below uses it to log in with its pod's service account.</p>
           <h3>How it gets a token</h3>
           <ol>
@@ -728,6 +732,7 @@ vault write auth/kubernetes/role/app \
         
         <div class="cl-pane" id="cl-k8s-injector" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/agent-injector</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> The Vault Agent Injector ships in open source Vault. The webhook, the init container, the sidecar and the <code>vault.hashicorp.com</code> annotations all work without an Enterprise license.</div>
           <p>A mutating admission webhook. When a pod starts, the webhook reads its annotations and adds two containers: an init container that fetches the secrets once, and a Vault Agent sidecar that keeps them up to date. The app reads plain files.</p>
           <ul>
             <li>Install with the <code>hashicorp/vault</code> Helm chart. The chart turns on the injector by default.</li>
@@ -755,6 +760,7 @@ vault write auth/kubernetes/role/app \
         
         <div class="cl-pane" id="cl-k8s-csi" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/csi-provider</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> The Vault Secrets Store CSI provider works in open source Vault. The <code>SecretProviderClass</code>, the CSI volume mount and the kubernetes auth login all work without an Enterprise license. The one exception is <code>vaultNamespace</code>: it needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>A plugin for the Kubernetes Secrets Store CSI Driver. You declare what to read in a <code>SecretProviderClass</code>. The driver calls the provider when the pod starts and mounts the values as a volume.</p>
           <ul>
             <li>Install with the <code>hashicorp/vault-csi-provider</code> chart. The Secrets Store CSI Driver is a separate install.</li>
@@ -791,6 +797,7 @@ spec:
         
         <div class="cl-pane" id="cl-k8s-vso" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/secrets-operator</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the Vault Secrets Operator works in open source Vault, and so do <code>VaultConnection</code>, <code>VaultAuth</code> and the secret sync resources here. The Enterprise-only VSO extras, instant updates from Vault events and the cert-manager issuer, are not on this page.</div>
           <p>A controller that runs in the cluster. It adds custom resources and syncs Vault secrets into native Kubernetes Secrets. The app reads those Secrets as it reads any other Secret.</p>
           <ul>
             <li><code>VaultConnection</code>: where Vault is.</li>
@@ -834,6 +841,7 @@ spec:
         </div>
         <div class="cl-pane" id="cl-sdk" hidden>
           <h2 tabindex="-1"><code>clients/sdks/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> every SDK in this table works with open source Vault. They all call the same HTTP API, and none of them need Enterprise.</div>
           <p>An SDK is a wrapper around the HTTP API. It builds the same paths the CLI uses. For example, a KV v2 read calls <code>GET secret/data/app</code>, and the SDK parses the JSON answer for you.</p>
           <p>You do not need an SDK. Any language can call the API with plain HTTP.</p>
           <p><strong>Who renews the token?</strong> Every client sends a token on each request. Apps get that token from an auth method, such as AppRole, Kubernetes or JWT. With an SDK, your code owns the login. Your code logs in, keeps the token, and renews it before the lease ends. If you do not want that code in your app, run Vault Agent or Vault Proxy instead.</p>
@@ -858,6 +866,7 @@ spec:
         
         <div class="cl-pane" id="cl-sdk-go" hidden>
           <h2 tabindex="-1"><code>clients/sdks/go</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> both Go libraries work with open source Vault. Login, <code>SetToken</code>, <code>LifetimeWatcher</code> and the KV v2 read on this page need no Enterprise license. Only the namespace setting in the clients needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>Go apps use one of two HashiCorp libraries. Both call the same HTTP API.</p>
           <h3>Why / when</h3>
           <ul>
@@ -890,6 +899,7 @@ fmt.Println(secret.Data)</code></pre>
         
         <div class="cl-pane" id="cl-sdk-python" hidden>
           <h2 tabindex="-1"><code>clients/sdks/python</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> <code>hvac</code> works with open source Vault. The <code>token=</code> login and the KV v2 read on this page need no Enterprise license. Only the <code>namespace=</code> setting needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>The <code>hvac</code> library is the common Python client for Vault. It is maintained by the community.</p>
           <h3>Why / when</h3>
           <p>Use it when your app is in Python and you want the SDK to parse KV v2 answers for you.</p>
@@ -911,6 +921,7 @@ print(resp["data"]["data"])</code></pre>
         
         <div class="cl-pane" id="cl-sdk-java" hidden>
           <h2 tabindex="-1"><code>clients/sdks/java</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> Spring Vault and <code>vault-java-driver</code> both work with open source Vault. Login, token handling and KV v2 reads need no Enterprise license. Only the namespace setting in either client needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>Two Java libraries are in use.</p>
           <h3>Why / when</h3>
           <ul>
@@ -926,6 +937,7 @@ print(resp["data"]["data"])</code></pre>
         
         <div class="cl-pane" id="cl-sdk-more" hidden>
           <h2 tabindex="-1"><code>clients/sdks/ruby-node-dotnet-rust</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> all four libraries work with open source Vault. They call the same HTTP API, so login, token handling and KV v2 reads need no Enterprise license. Only the namespace setting in a client needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>Other languages have their own client libraries. Pick the one that fits your stack.</p>
           <h3>Why / when</h3>
           <ul>
@@ -943,12 +955,12 @@ print(resp["data"]["data"])</code></pre>
         
         <div class="cl-pane" id="cl-sdk-http" hidden>
           <h2 tabindex="-1"><code>clients/sdks/plain-http</code></h2>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> an <code>X-Vault-Namespace</code> header selects the Vault namespace for each call. Open source Vault has no namespaces, so leave this header out.</div>
           <p>You do not need an SDK. Call the HTTP API directly from any language.</p>
           <h3>Why / when</h3>
           <p>Use plain HTTP when you do not want an SDK. Any language can call the API this way.</p>
           <h3>How it gets a token</h3>
           <p>Set the token in the <code>X-Vault-Token</code> header. The path matches the API call in the KV v2 table on the Concepts tab.</p>
-          <div class="callout ent"><strong>Enterprise/HCP:</strong> an <code>X-Vault-Namespace</code> header selects the Vault namespace for each call. Open source Vault has no namespaces, so leave this header out.</div>
           <h3>Secret reaches the app as</h3>
           <p class="muted">The answer is JSON. The values are under <code>data.data</code>. The CLI and the SDKs hide this step.</p>
           <h3>Example</h3>
@@ -967,6 +979,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-aws-lambda" hidden>
           <h2 tabindex="-1"><code>clients/aws/lambda-extension</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the extension works with open source Vault. It logs in with the <code>aws</code> auth method, <code>iam</code> type, which open source Vault has. The <code>VAULT_NAMESPACE</code> setting needs Vault Enterprise namespaces, so leave it out unless you run the extension against HCP Vault Dedicated or Enterprise.</div>
           <p>The Vault Lambda Extension runs next to your function. You add it to the function as a Lambda layer. It does the work your code would otherwise do. The repo is <code>hashicorp/vault-lambda-extension</code>.</p>
           <h3>How it gets a token</h3>
           <p>The extension logs in with the <code>aws</code> auth method, <code>iam</code> type. It uses the function's execution role, so the function holds no static credential.</p>
@@ -990,6 +1003,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-aws-ami" hidden>
           <h2 tabindex="-1"><code>clients/aws/ami</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the <code>aws</code> auth method, both <code>iam</code> and <code>ec2</code> types, works in open source Vault. Vault Agent and a Vault server on EC2 need no Enterprise license either.</div>
           <p>An AMI is a machine image, not a client. It is a template for an EC2 instance.</p>
           <h3>Why / when</h3>
           <p>You can use an AMI to run a Vault server. You can also use one for an app server that has Vault Agent installed.</p>
@@ -1027,6 +1041,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-cli" hidden>
           <h2 tabindex="-1"><code>clients/tools/vault-cli</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the <code>vault</code> CLI ships in open source Vault. Reading the token from <code>VAULT_TOKEN</code> and logging in with <code>vault login</code> need no Enterprise license.</div>
           <p>The <code>vault</code> CLI sends HTTP API calls from a shell. Each command maps to one path.</p>
           <h3>How it gets a token</h3>
           <p>It reads the token from <code>VAULT_TOKEN</code>. It can also use any login method with <code>vault login</code>.</p>
@@ -1038,6 +1053,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-ui" hidden>
           <h2 tabindex="-1"><code>clients/tools/vault-ui</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the Vault UI ships in open source Vault. Set <code>ui = true</code> in the server config to serve <code>/ui</code>, because it is off by default. Login with token, userpass, LDAP or OIDC needs no Enterprise license.</div>
           <p>The Vault UI is a browser front end for the same API. It is built into the server at <code>/ui</code>.</p>
           <h3>How it gets a token</h3>
           <p>It uses the login methods the server is set up with: userpass, LDAP, OIDC or token.</p>
@@ -1048,6 +1064,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-terraform" hidden>
           <h2 tabindex="-1"><code>clients/tools/terraform</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the Terraform Vault provider is an open source plugin that works against open source Vault. Managing mounts, policies, roles and secrets as code, with token, AppRole or cloud logins, needs no Enterprise license. Only resources for Enterprise features, such as namespaces, managed keys, Sentinel policies, Transform, KMIP and MFA, need Enterprise.</div>
           <p>The Terraform Vault provider manages mounts, policies, roles and secrets as code.</p>
           <h3>How it gets a token</h3>
           <p>It uses a token, AppRole, or a cloud auth method. The choice depends on where Terraform runs.</p>
@@ -1058,6 +1075,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-consul-template" hidden>
           <h2 tabindex="-1"><code>clients/tools/consul-template</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> <code>consul-template</code> is a separate open source HashiCorp tool, and it works with open source Vault. Reading the token from <code>VAULT_TOKEN</code> and exec mode, which reruns the command when values change, need no Enterprise license.</div>
           <p>consul-template renders files from Vault and other sources. It reruns a command when values change.</p>
           <h3>How it gets a token</h3>
           <p>You supply the token in <code>VAULT_TOKEN</code>. It does not log in by itself.</p>
@@ -1069,6 +1087,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-envconsul" hidden>
           <h2 tabindex="-1"><code>clients/tools/envconsul</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> <code>envconsul</code> is a separate open source HashiCorp tool, and it works with open source Vault. Starting a process with Vault values in the environment, reading the token from <code>VAULT_TOKEN</code>, and restarting it when values change need no Enterprise license.</div>
           <p>envconsul starts a process with Vault values as environment variables.</p>
           <h3>How it gets a token</h3>
           <p>You supply the token in <code>VAULT_TOKEN</code>. It does not log in by itself.</p>
@@ -1079,6 +1098,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-github" hidden>
           <h2 tabindex="-1"><code>clients/tools/github-actions</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> <code>hashicorp/vault-action</code> is a separate open source HashiCorp action, and it works with open source Vault. The <code>jwt</code> auth method, which trusts the GitHub OIDC token, ships in open source Vault, so reading secrets needs no Enterprise license. Only the optional <code>namespace</code> input needs Enterprise.</div>
           <p>The <code>hashicorp/vault-action</code> action reads secrets inside a GitHub Actions workflow run.</p>
           <h3>How it gets a token</h3>
           <p>It uses the <code>jwt</code> auth method, with GitHub OIDC.</p>
@@ -1089,6 +1109,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-jenkins" hidden>
           <h2 tabindex="-1"><code>clients/tools/jenkins</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the Vault plugin for Jenkins is an open source Jenkins plugin, and it works with open source Vault. Reading secrets into pipeline steps with AppRole or a token stored as a Jenkins credential needs no Enterprise license. Only the namespace setting needs Vault Enterprise namespaces.</div>
           <p>The HashiCorp Vault plugin for Jenkins reads secrets into pipeline steps.</p>
           <h3>How it gets a token</h3>
           <p>It uses AppRole, or a token stored as a Jenkins credential.</p>
@@ -1099,6 +1120,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools-ansible" hidden>
           <h2 tabindex="-1"><code>clients/tools/ansible</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> <code>community.hashi_vault</code> is a community Ansible collection, and it works with open source Vault. Its <code>token</code> and <code>approle</code> logins, and the secret lookups, need no Enterprise license. Only the <code>namespace</code> option needs Vault Enterprise namespaces, which open source Vault does not have.</div>
           <p>The <code>community.hashi_vault</code> collection looks up secrets in playbooks and modules.</p>
           <h3>How it gets a token</h3>
           <p>It uses AppRole, a token, or the cloud method you choose.</p>
@@ -1320,6 +1342,7 @@ postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
       <div class="explorer-detail card" id="cmd-detail" aria-live="polite">
         <div class="cl-pane" id="cmd-root">
           <h2 tabindex="-1"><code>commands/</code></h2>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> the <code>namespace</code> command needs Vault Enterprise or HCP Vault. Every other command on this page works in open source Vault; child pages mark the few Enterprise-only flags.</div>
           <p>Pick the command by what you want to do. Commands that take a full path (<code>read</code>, <code>write</code>, <code>list</code>, <code>delete</code>) work on any mount. Commands that manage Vault itself (<code>secrets</code>, <code>auth</code>, <code>policy</code>, <code>token</code>) call a fixed path under <code>sys/</code> or <code>auth/token/</code>.</p>
           <div class="table-wrap">
             <table>
@@ -1342,6 +1365,7 @@ postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
         </div>
 <div class="cl-pane" id="cmd-paths" hidden>
   <h2 tabindex="-1"><code>commands/paths/</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> these commands work in Vault open source. The <code>patch</code> command needs Vault 1.13 or later.</div>
   <p>The path commands send a request to any Vault path. Use them when no higher-level command fits. You pass the full API path, and the mount at the start of the path decides what the request does.</p>
   <div class="table-wrap">
     <table>
@@ -1366,6 +1390,7 @@ postgres://{{ .Data.username }}:{{ .Data.password }}@db:5432/app
 
 <div class="cl-pane" id="cmd-read" hidden>
   <h2 tabindex="-1"><code>commands/paths/read</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault read</code> gets the data at a Vault path. Use it for secrets, dynamic credentials and config.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path that starts with the mount, such as <code>secret/data/app</code> for a KV v2 secret. The command sends a GET request to <code>/v1/&lt;path&gt;</code>. <code>VAULT_ADDR</code> sets the server and <code>VAULT_TOKEN</code> sets the token.</p>
@@ -1396,6 +1421,7 @@ user    admin</code></pre>
 
 <div class="cl-pane" id="cmd-write" hidden>
   <h2 tabindex="-1"><code>commands/paths/write</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault write</code> sends data to a Vault path. The mount decides what the data does. Use it to store a value, create a role or change config.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path that starts with the mount. The command sends a write request to <code>/v1/&lt;path&gt;</code>. Some writes need no data. Pass <code>-f</code> (or <code>-force</code>) for those, for example <code>vault write -f transit/keys/my-key</code>. A value of <code>-</code> tells Vault to read that value from stdin, so the secret stays out of your shell history.</p>
@@ -1420,10 +1446,10 @@ Success! Data written to: cubbyhole/app</code></pre>
 
 <div class="cl-pane" id="cmd-list" hidden>
   <h2 tabindex="-1"><code>commands/paths/list</code></h2>
+  <div class="callout ent"><strong>Enterprise/HCP:</strong> the <code>-snapshot-id</code> flag lists names from a Raft snapshot loaded with <code>/sys/storage/raft/snapshot-load</code>, which needs Vault Enterprise. The rest of the command works in open source Vault.</div>
   <p><code>vault list</code> shows the names under a Vault path. It does not show the values.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path, such as <code>identity/entity/id</code>. The command sends a LIST request to <code>/v1/&lt;path&gt;</code>. For KV v2 keys, list the metadata path, such as <code>secret/metadata</code>. Or use <code>vault kv list</code>, which adds the path for you.</p>
-  <div class="callout ent"><strong>Enterprise:</strong> the <code>snapshot-id</code> flag reads names from a loaded Raft snapshot. OSS has no snapshot reads, so use <code>vault list</code> on the live server.</div>
   <h3>Subcommands</h3>
   <p><code>list</code> has no subcommands. Its flags are <code>-format</code> and <code>snapshot-id</code>, which reads names from a loaded raft snapshot.</p>
   <h3>Example</h3>
@@ -1449,6 +1475,7 @@ app</code></pre>
 
 <div class="cl-pane" id="cmd-delete" hidden>
   <h2 tabindex="-1"><code>commands/paths/delete</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault delete</code> removes data or config at a Vault path. What happens to the data depends on the mount.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path. The command sends a DELETE request to <code>/v1/&lt;path&gt;</code>. For KV v2 secrets, use <code>vault kv delete</code> or <code>vault kv metadata delete</code>. Those commands make the version handling clear.</p>
@@ -1472,6 +1499,7 @@ Success! Data deleted (if it existed) at: cubbyhole/app</code></pre>
 
 <div class="cl-pane" id="cmd-patch" hidden>
   <h2 tabindex="-1"><code>commands/paths/patch</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> the <code>patch</code> command works in Vault open source. It needs Vault 1.13 or later.</div>
   <p><code>vault patch</code> changes some fields at a Vault path and keeps the rest. Not every path accepts a patch. The backend decides.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path. The command sends a PATCH request to <code>/v1/&lt;path&gt;</code>. For KV v2 secrets, use <code>vault kv patch</code>. It adds the <code>data/</code> part of the path for you.</p>
@@ -1501,6 +1529,7 @@ Success! Data written to: pki/roles/example</code></pre>
 
 <div class="cl-pane" id="cmd-unwrap" hidden>
   <h2 tabindex="-1"><code>commands/paths/unwrap</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> response wrapping and <code>vault unwrap</code> work in open source Vault.</div>
   <p><code>vault unwrap</code> opens a secret that Vault wrapped. The result is the same as a read of the secret before it was wrapped.</p>
   <h3>Default path</h3>
   <p>There is no path. You pass a wrapping token. The command sends a POST request to <code>/v1/sys/wrapping/unwrap</code>. If you pass no token, it unwraps the data in the token you are logged in with, which comes from <code>VAULT_TOKEN</code>.</p>
@@ -1534,6 +1563,7 @@ user    admin</code></pre>
 
 <div class="cl-pane" id="cmd-storage" hidden>
   <h2 tabindex="-1"><code>commands/storage/</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> the <code>kv</code> commands and the KV secrets engine work in Vault open source.</div>
   <p>The storage commands work with key-value secrets. The KV secrets engine stores a set of keys for each path. Version 2 also keeps a history of each secret, and it can soft delete or destroy old versions. The <code>kv</code> commands add the <code>data/</code> and <code>metadata/</code> parts of the path for you.</p>
   <div class="table-wrap">
     <table>
@@ -1554,6 +1584,7 @@ user    admin</code></pre>
 
 <div class="cl-pane" id="cmd-kv" hidden>
   <h2 tabindex="-1"><code>commands/storage/kv</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> every <code>vault kv</code> command works in Vault open source, including versioning, soft delete and metadata.</div>
   <p><code>vault kv</code> reads and writes secrets in a KV secrets engine. It works with version 1 and version 2 engines. For version 2, it adds the <code>data/</code> and <code>metadata/</code> parts of the path for you.</p>
   <h3>Default path</h3>
   <p>There is no default mount. The first argument is the full path, such as <code>secret/app</code>. You can also pass <code>-mount=secret</code> and then use <code>app</code> as the path. The dev server mounts <code>secret/</code> as KV v2. A value for <code>secret/app</code> is stored at <code>secret/data/app</code>. You do not type <code>data/</code> yourself. <code>VAULT_FORMAT</code> sets the default output format.</p>
@@ -1604,6 +1635,7 @@ admin</code></pre>
 
 <div class="cl-pane" id="cmd-kv-metadata" hidden>
   <h2 tabindex="-1"><code>commands/storage/kv-metadata</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> <code>vault kv metadata</code> and every setting in this pane work in Vault open source.</div>
   <p><code>vault kv metadata</code> manages the settings of a KV version 2 key. It can also delete every version of a key. It does not read or write secret values.</p>
   <h3>Default path</h3>
   <p>There is no default mount. Pass the mount with <code>-mount</code>, or put it in the path. The command uses the <code>metadata/</code> part of the path for you. For <code>app</code> on <code>secret/</code>, it calls <code>/v1/secret/metadata/app</code>.</p>
@@ -1646,6 +1678,7 @@ max_versions    5</code></pre>
 </div>
 <div class="cl-pane" id="cmd-mounts" hidden>
   <h2 tabindex="-1"><code>commands/mounts/</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> the secrets, auth and plugin commands work in Vault open source.</div>
   <p>A mount puts a secrets engine or an auth method on a path in Vault. The secrets and auth commands add, list, move, tune and remove mounts. The plugin commands manage the catalog of plugins that a mount can run.</p>
   <div class="table-wrap">
     <table>
@@ -1667,6 +1700,7 @@ max_versions    5</code></pre>
 
 <div class="cl-pane" id="cmd-secrets" hidden>
   <h2 tabindex="-1"><code>commands/mounts/secrets</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> every subcommand on this page works in Vault open source.</div>
   <p>The <code>vault secrets</code> command manages secrets engines. A secrets engine is mounted at a path, and it stores or creates secrets under that path.</p>
   <h3>Default path</h3>
   <p>The commands take a mount path, not a full API path. A mount path ends with a slash, such as <code>pki/</code>. When you run <code>vault secrets enable</code> with no <code>-path</code>, the mount path is the engine type. <code>vault secrets enable kv</code> mounts at <code>kv/</code>. Add <code>-path</code> to change it. The <code>list</code> and <code>enable</code> subcommands call <code>sys/mounts</code>. The other subcommands call <code>sys/mounts/&lt;path&gt;</code>. Use a token with the <code>sudo</code> capability on <code>sys/*</code>. Set <code>VAULT_ADDR</code> and <code>VAULT_TOKEN</code> when the server is not local.</p>
@@ -1712,6 +1746,7 @@ sys/          system       system_547412e3       system endpoints used for contr
 
 <div class="cl-pane" id="cmd-auth" hidden>
   <h2 tabindex="-1"><code>commands/mounts/auth</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> every <code>vault auth</code> subcommand here works in Vault open source, including moving a method to a new path.</div>
   <p>The <code>vault auth</code> command manages auth methods. An auth method checks who a user or machine is, then gives it a token and policies.</p>
   <h3>Default path</h3>
   <p>The commands take a mount path. An auth method is served at <code>auth/&lt;path&gt;</code>. When you run <code>vault auth enable</code> with no <code>-path</code>, the path is the method type. <code>vault auth enable userpass</code> mounts at <code>auth/userpass/</code>. Add <code>-path</code> to change it. The <code>list</code> subcommand calls <code>sys/auth</code>. The other subcommands call <code>sys/auth/&lt;path&gt;</code>. Set <code>VAULT_ADDR</code> and <code>VAULT_TOKEN</code> when the server is not local.</p>
@@ -1759,11 +1794,11 @@ userpass/    userpass    auth_userpass_6f1c2a9d    n/a</code></pre>
 
 <div class="cl-pane" id="cmd-plugin" hidden>
   <h2 tabindex="-1"><code>commands/mounts/plugin</code></h2>
+  <div class="callout ent"><strong>Enterprise/HCP:</strong> <code>-download</code> on <code>plugin register</code> fetches an official plugin from releases.hashicorp.com. It is Enterprise (beta). Every other command here works in open source Vault: register with a binary you supply and <code>-sha256</code>, the rest of the catalog commands, and the <code>runtime</code> commands on Vault 1.15 or later.</div>
   <p>The <code>vault plugin</code> command manages the plugin catalog. The catalog lists the plugins that Vault can run as secrets engines, auth methods or database plugins. Plugin runtimes are the container settings that external plugins run in.</p>
   <h3>Default path</h3>
   <p>These commands do not touch a mount. They act on the plugin catalog at <code>sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code>. The type is <code>auth</code>, <code>database</code> or <code>secret</code>. Add <code>-plugin-version</code> or <code>-version</code> to pick a version, sent as <code>?version=</code>. Runtimes use <code>sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code>.</p>
   <p>The catalog ties into mounting. <code>vault secrets enable</code> and <code>vault auth enable</code> take the plugin name as their last argument. Vault looks that name up in the catalog for the given type. A plugin you register as <code>my-plugin</code> is mounted with <code>vault secrets enable my-plugin</code>. Vault also has built-in plugins that need no registration. The <code>-plugin-version</code> flag on <code>enable</code> picks a version from the catalog.</p>
-  <div class="callout ent"><strong>Enterprise:</strong> <code>-download</code> on <code>plugin register</code> fetches an official plugin. It is Enterprise (beta). OSS needs a plugin binary you supply, with <code>-sha256</code>.</div>
   <h3>Subcommands</h3>
   <div class="table-wrap">
     <table class="stack">
@@ -2031,7 +2066,7 @@ ttl             9m52s</code></pre>
 </div>
 <div class="cl-pane" id="cmd-ops" hidden>
   <h2 tabindex="-1"><code>commands/ops/</code></h2>
-  <div class="callout ent"><strong>Enterprise/HCP:</strong> the <code>namespace</code> command needs Vault Enterprise or HCP Vault. Open source has no namespaces.</div>
+  <div class="callout ent"><strong>Enterprise/HCP:</strong> the <code>namespace</code> command needs Vault Enterprise or HCP Vault. Open source has no namespaces. The <code>operator</code>, <code>status</code> and <code>audit</code> commands work in open source Vault.</div>
   <p>The ops group holds the commands that run and maintain the Vault server itself. Use them to start a new cluster, unseal it, rotate its keys, check its state, turn on audit logging and manage namespaces. Most of these commands call the <code>sys/</code> part of the HTTP API.</p>
   <div class="table-wrap">
     <table>
@@ -2054,11 +2089,11 @@ ttl             9m52s</code></pre>
 
 <div class="cl-pane" id="cmd-operator" hidden>
   <h2 tabindex="-1"><code>commands/ops/operator</code></h2>
+  <div class="callout ent"><strong>Enterprise:</strong> <code>raft join -non-voter</code> needs Vault Enterprise. In open source, join voting nodes only. <code>operator usage</code> (client count) works in open source, but usage collection is off by default there. Enable it first.</div>
   <p><code>vault operator</code> groups the commands that set up and maintain a Vault server. Most users do not need them day to day.</p>
   <h3>Default path</h3>
   <p>The operator commands take no path. Each subcommand calls a fixed <code>sys/</code> API path, shown in the table. Set <code>VAULT_ADDR</code> to choose the server. <code>init</code> and <code>unseal</code> need no token. Most other subcommands need a token with the right policy.</p>
   <h3>Subcommands</h3>
-<div class="callout ent"><strong>Enterprise:</strong> <code>raft join -non-voter</code> needs Vault Enterprise. In open source, join voting nodes only. <code>operator usage</code> (client count) works in open source, but usage collection is off by default there. Enable it first.</div>
   <div class="table-wrap">
     <table class="stack">
       <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
