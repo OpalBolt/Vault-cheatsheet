@@ -2694,6 +2694,7 @@ vault write sys/replication/dr/secondary/update-primary \
     <header class="view-head">
       <h2 class="view-title">Observability</h2>
       <p class="lede">Observability is how you find out what Vault is doing. Four signals answer different questions: <strong>Audit device</strong> for who did what, <strong>Server log</strong> for whether the process is healthy, <strong>Telemetry</strong> for load, and <code>/sys/health</code> for up and which role.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this tab works in open source Vault. Audit devices, server logs, telemetry and <code>/sys/health</code> need no Enterprise license. The one exception: the 472 and 473 health codes need Enterprise replication, and are marked on the Telemetry &amp; health page.</div>
     </header>
 
     <div class="subtabs" role="tablist" aria-label="Observability pages">
