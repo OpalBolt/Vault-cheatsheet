@@ -490,7 +490,7 @@ const NODE_EXAMPLES = {
     response: "Key      Value\n---      -----\nmode     disabled"
   },
   "sys/replication/performance/primary": {
-    why: "Makes this cluster the performance primary, then creates one secondary token for each cluster that will join. An operator runs it on the main cluster during setup.",
+    why: "Two steps, both on the main cluster. First enable makes it the performance primary. Then secondary-token makes a one-time wrapping token for one new cluster. The id you pass is only a name for that secondary. Make one token per secondary. Give the token to the new cluster, which uses it in its own secondary/enable.",
     example: "vault write sys/replication/performance/primary/secondary-token id=eu-west",
     response: "Key                             Value\n---                             -----\nwrapping_token                  hvs.EXAMPLEWRAPTOKEN00000005...\nwrapping_token_ttl              30m\nwrapping_token_creation_path    sys/replication/performance/primary/secondary-token"
   },
@@ -505,7 +505,7 @@ const NODE_EXAMPLES = {
     response: "Key      Value\n---      -----\nmode     disabled"
   },
   "sys/replication/dr/primary": {
-    why: "Makes this cluster the DR primary, then creates one secondary token for each standby cluster. An operator runs it on the main cluster during setup.",
+    why: "Two steps, both on the main cluster. First enable makes it the DR primary. Then secondary-token makes a one-time wrapping token for one standby cluster. The id you pass is only a name for that standby. Make one token per standby. Give the token to the standby, which uses it in its own secondary/enable.",
     example: "vault write sys/replication/dr/primary/secondary-token id=standby",
     response: "Key                             Value\n---                             -----\nwrapping_token                  hvs.EXAMPLEWRAPTOKEN00000005...\nwrapping_token_ttl              30m\nwrapping_token_creation_path    sys/replication/dr/primary/secondary-token"
   },
