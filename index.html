@@ -2693,7 +2693,7 @@ vault write sys/replication/dr/secondary/update-primary \
   <section class="panel" role="tabpanel" id="view-observability" aria-labelledby="tab-observability" hidden>
     <header class="view-head">
       <h2 class="view-title">Observability</h2>
-      <p class="lede">Placeholder: how Vault tells you what it is doing. Audit devices record every request, logs record what the server does, and telemetry and health endpoints show load.</p>
+      <p class="lede">Observability is how you find out what Vault is doing. Four signals answer different questions: <strong>Audit device</strong> for who did what, <strong>Server log</strong> for whether the process is healthy, <strong>Telemetry</strong> for load, and <code>/sys/health</code> for up and which role.</p>
     </header>
 
     <div class="subtabs" role="tablist" aria-label="Observability pages">
@@ -2704,23 +2704,155 @@ vault write sys/replication/dr/secondary/update-primary \
     </div>
 
     <div class="subview" role="tabpanel" id="subview-observability-overview" aria-labelledby="subtab-observability-overview">
-      <h2>Overview</h2>
-      <p>Placeholder: the three ways to watch a running Vault, and what each one answers.</p>
+    <section class="block">
+      <h2>Four signals, four questions</h2>
+      <p>Vault reports on itself in four ways. Each one answers a different question, and none replaces another.</p>
+      <ul>
+        <li><strong>Audit device.</strong> Who did what. It records every API request and response, so it is the security trail. See <a href="#observability-audit">Audit devices</a>.</li>
+        <li><strong>Server log.</strong> Is the process healthy. It records startup, seal and unseal, leader elections and errors. See <a href="#observability-logs">Server logs</a>.</li>
+        <li><strong>Telemetry.</strong> What is it doing. It reports runtime metrics such as leases, goroutines and memory. See <a href="#observability-telemetry">Telemetry &amp; health</a>.</li>
+        <li><strong><code>/sys/health</code>.</strong> Is it up, and which role. It tells you if a node is initialized, unsealed, active or standby. See <a href="#observability-telemetry">Telemetry &amp; health</a>.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>What to alert on</h2>
+      <p>Four signals are too many to watch by eye. Send these to your alerting system:</p>
+      <ul>
+        <li>Sealed nodes. A sealed node serves no clients.</li>
+        <li>Leadership flapping. Elections show up in the <a href="#observability-logs">Server log</a>.</li>
+        <li>Quorum or peer loss in a Raft cluster.</li>
+        <li>Audit device failure. Vault is fail-closed, so a failed device can make it unavailable.</li>
+        <li>Lease count growth. A climbing lease count points at a leak.</li>
+      </ul>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/audit">Audit</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry">Telemetry</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/health">Health</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-observability-audit" aria-labelledby="subtab-observability-audit" hidden>
-      <h2>Audit devices</h2>
-      <p>Placeholder: every request and response Vault handles, written to a device such as a file or syslog.</p>
+    <section class="block">
+      <h2>What an audit device records</h2>
+      <p>An <strong>Audit device</strong> writes a detailed entry for every API request and every response Vault handles. It is the security trail: who called what, and what came back.</p>
+      <p>A few paths are exempt, because they either cannot be audited safely or would leak nothing useful: <code>sys/init</code>, <code>sys/seal-status</code>, <code>sys/seal</code>, <code>sys/step-down</code>, <code>sys/unseal</code>, <code>sys/leader</code>, <code>sys/health</code>, <code>sys/rekey/*</code>, Raft bootstrap and join, and feature flags. <code>sys/metrics</code>, <code>pprof/*</code> and <code>sys/in-flight-req</code> are exempt only when the listener allows unauthenticated access to them.</p>
+      <p>There are three device types: <code>file</code>, <code>syslog</code> and <code>socket</code>. Auditing is off when Vault initializes, so you turn it on yourself.</p>
+      <pre><code>vault audit enable file file_path=/var/log/vault_audit.log hmac_accessor=false elide_list_responses=true</code></pre>
+      <p>The Commands tab covers these calls in its audit pane: <code>vault audit enable</code>, <code>disable</code> and <code>list</code>. See <a href="#commands">Commands</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Fail-closed: every device, or no request</h2>
+      <p>Vault sends every entry to all enabled devices, and guarantees that at least one saves it. If no device can write, Vault refuses the request. All devices down means Vault is effectively unavailable, so a full audit log can take the cluster down with it.</p>
+      <div class="callout"><strong>Best practice:</strong> enable at least two audit devices and analyze the combined entries. Two is a recommendation, not a cap, and one device alone is a single point of failure.</div>
+    </section>
+
+    <section class="block">
+      <h2>Replication of audit config</h2>
+      <p>Audit device configuration replicates to every node in the cluster. Each node writes to its own devices, so every node's log is part of the trail.</p>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> Enterprise also replicates audit config to performance and DR secondaries. A <code>local</code> device is not replicated to performance secondaries, but it still reaches DR secondaries. A DR secondary logs nothing until it is promoted.</div>
+    </section>
+
+    <section class="block">
+      <h2>Disabling and re-enabling</h2>
+      <p><code>vault audit disable</code> stops writes immediately but leaves the log file in place. Re-enabling a device, even at the same path, creates a new hashing key. Hashes of old entries can no longer be computed, so keep the old log and its key in mind when you compare entries across a disable.</p>
+    </section>
+
+    <section class="block">
+      <h2>Hashing and sensitive values</h2>
+      <p>Vault keyed-hashes most string values with HMAC-SHA256. Non-string values such as integers and booleans are not hashed, so quote integers when you send sensitive data: <code>"1234"</code> is hashed, <code>1234</code> is not.</p>
+      <p>To check a value against an entry, <code>/sys/audit-hash</code> computes the hash for a known value. <code>hmac_accessor=false</code> skips hashing the token accessor. <code>elide_list_responses=true</code> replaces <code>keys</code> and <code>key_info</code> in LIST responses with a count, which keeps huge LIST bodies, such as a long lease list, out of the log.</p>
+      <p>Vault records three request headers by default: <code>User-Agent</code>, <code>Correlation-Id</code> and <code>X-Correlation-Id</code>. They are not hashed by default. <code>/sys/config/auditing</code> controls which headers are recorded.</p>
+    </section>
+
+    <section class="block">
+      <h2>Audit log and server log are different</h2>
+      <p>An audit log records every request and response. A <strong>Server log</strong> records process errors and configuration warnings. The audit log is the security trail, and the server log is the operator's view of the process. See <a href="#observability-logs">Server logs</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/audit">Audit logging</a>, <a href="https://developer.hashicorp.com/vault/tutorials/monitoring/blocked-audit-devices">Tutorial: blocked audit devices</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-observability-logs" aria-labelledby="subtab-observability-logs" hidden>
-      <h2>Server logs</h2>
-      <p>Placeholder: what the server process itself reports, from startup and seal state to errors.</p>
+    <section class="block">
+      <h2>What a server log records</h2>
+      <p>A <strong>Server log</strong> is the operator's log of the Vault process: process errors, configuration warnings, leader elections, unseal events, seal and unseal, and core lifecycle. It shows whether the process is healthy.</p>
+      <p>It is not the security trail. That is the <a href="#observability-audit">Audit device</a>, which records every request and response.</p>
+    </section>
+
+    <section class="block">
+      <h2>Levels and configuration</h2>
+      <p><code>log_level</code> defaults to <code>info</code>. The supported values, from most to least detail, are <code>trace</code>, <code>debug</code>, <code>info</code>, <code>warn</code> and <code>error</code>. The <code>VAULT_LOG_LEVEL</code> environment variable sets it too.</p>
+      <p>The other log settings mirror the <code>vault server</code> flags: <code>log_format</code> (JSON), <code>log_file</code>, <code>log_rotate_duration</code>, <code>log_rotate_bytes</code> and <code>log_rotate_max_files</code>.</p>
+      <pre><code># vault.hcl
+log_level   = "info"
+log_format  = "json"
+log_file    = "/var/log/vault.log"
+log_rotate_duration = "24h"
+log_rotate_max_files = 30</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>Changing the level at runtime</h2>
+      <p>Send <code>SIGHUP</code> and Vault reloads the log level from the config file, with no restart:</p>
+      <pre><code>kill -s HUP &lt;vault-pid&gt;</code></pre>
+      <p>Secrets and auth plugins keep the level they started with, so a plugin can stay at <code>info</code> while core moves to <code>debug</code>.</p>
+    </section>
+
+    <section class="block">
+      <h2>A quick look at telemetry</h2>
+      <p>Send <code>SIGUSR1</code> and Vault dumps the last 10 seconds of telemetry to stderr. Lines are prefixed <code>[C]</code> for core, <code>[G]</code> for go-metrics and <code>[S]</code> for the storage backend. Use it when you want a snapshot without a metrics pipeline. See <a href="#observability-telemetry">Telemetry &amp; health</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/configuration">Server configuration</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-observability-telemetry" aria-labelledby="subtab-observability-telemetry" hidden>
-      <h2>Telemetry &amp; health</h2>
-      <p>Placeholder: metrics for load and latency, plus the health and seal-status endpoints.</p>
+    <section class="block">
+      <h2>Telemetry: how Vault reports load</h2>
+      <p><strong>Telemetry</strong> is Vault's runtime metrics, collected per subsystem. Vault aggregates them on a 10-second interval and keeps one minute in memory. High-cardinality metrics, such as <code>vault.secret.kv.count</code>, report every 10 minutes or on a configured interval.</p>
+      <div class="callout"><strong>In-memory retention is not monitoring.</strong> Vault keeps only a minute of metrics. Stream them to a metrics system or you have no history.</div>
+      <p>Metrics flow to one of the agents that go-metrics supports: <code>circonus</code>, <code>dogstatsd</code> (Datadog), <code>prometheus</code>, <code>stackdriver</code> (Google Cloud Operations), <code>statsd</code> and <code>statsite</code>. Configure the agent in the <code>telemetry</code> stanza of the server config file.</p>
+      <pre><code>telemetry {
+  statsite_address = "127.0.0.1:8125"
+  disable_hostname = true
+}</code></pre>
+      <p>Sample metrics worth naming: <code>vault.expire.num_leases</code> (a gauge), <code>vault.runtime.num_goroutines</code> and <code>vault.runtime.alloc_bytes</code> (gauges), and <code>vault_audit_log_request_failure</code> (a counter).</p>
+    </section>
+
+    <section class="block">
+      <h2>Reading metrics from the API</h2>
+      <p><code>GET /v1/sys/metrics</code> returns the metrics. The default format is JSON. Add <code>format=prometheus</code> for Prometheus text format, which suits pull-based collection.</p>
+      <pre><code>curl -H "X-Vault-Token: $VAULT_TOKEN" \
+    "$VAULT_ADDR/v1/sys/metrics?format=prometheus"</code></pre>
+      <p>The call needs a token normally. The listener can allow unauthenticated metrics access instead, which is common for a Prometheus scrape.</p>
+      <div class="callout"><strong>Only the active node answers.</strong> Followers ignore metric requests and the call times out. Point the scrape at the active node, or accept a failed scrape on the standbys, and design alerts around that.</div>
+    </section>
+
+    <section class="block">
+      <h2><code>/sys/health</code> status codes</h2>
+      <p><code>GET</code> or <code>HEAD</code> on <code>/v1/sys/health</code> returns a status code in the Consul style. That one call tells you if a node is up and which role it has.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>200</code></td><td>Initialized, unsealed and active</td></tr>
+            <tr><td><code>429</code></td><td>Unsealed standby</td></tr>
+            <tr><td><code>472</code></td><td>DR secondary, whether the node inside it is active or standby</td></tr>
+            <tr><td><code>473</code></td><td>Performance standby</td></tr>
+            <tr><td><code>474</code></td><td>Standby that cannot connect to the active node</td></tr>
+            <tr><td><code>501</code></td><td>Not initialized</td></tr>
+            <tr><td><code>503</code></td><td>Sealed</td></tr>
+            <tr><td><code>530</code></td><td>Removed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Retuning the codes</h3>
+      <p>Query parameters change the codes to fit your load balancer. <code>standbyok</code> and <code>perfstandbyok</code> make standbys return the active code, for load balancers that treat only 200 as healthy. <code>activecode</code>, <code>standbycode</code>, <code>sealedcode</code> and the other code parameters set each code yourself.</p>
+    </section>
+
+    <section class="block">
+      <h2>Probing practice</h2>
+      <p>Probe each node directly, not only through the load balancer, or a broken node hides behind a healthy pool. Treat 503 as a sealed alert and 429 or 473 as healthy but not active. Use <code>standbyok</code> for pools where any unsealed member is fine.</p>
+      <p>Alert on sealed nodes, leadership flapping (elections are visible in the <a href="#observability-logs">Server log</a>), quorum or peer loss, audit device failure (fail-closed), and lease count growth.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry">Telemetry</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/metrics">Metrics API</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/health">Health API</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration">Server configuration</a>.</p>
+    </section>
     </div>
   </section>
 
