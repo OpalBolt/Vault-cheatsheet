@@ -50,7 +50,8 @@ function codeBlock(text) {
 
 /* ---------- tabs ---------- */
 
-const tabs = [...document.querySelectorAll('[role="tab"]')];
+// Rail only: sub-tab rows carry role="tab" too and must stay out of this list.
+const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
 
 function selectTab(tab, focus = true) {
   for (const t of tabs) {
@@ -78,6 +79,41 @@ tabs.forEach((tab, i) => {
     selectTab(tabs[(i + step + tabs.length) % tabs.length]);
   });
 });
+
+/* ---------- sub-tabs: a second level inside a panel ---------- */
+
+const subtabs = [...document.querySelectorAll('.subtabs [role="tab"]')];
+
+// Same idea as selectTab, scoped to one row: it never touches the rail.
+function selectSubTab(subtab, focus = true, writeHash = true) {
+  const row = subtab.closest(".subtabs");
+  for (const t of row.querySelectorAll('[role="tab"]')) {
+    const active = t === subtab;
+    t.setAttribute("aria-selected", String(active));
+    t.tabIndex = active ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !active;
+  }
+  if (writeHash) history.replaceState(null, "", `#${subtab.id.slice(7)}`);
+  if (focus) subtab.focus();
+}
+
+for (const row of document.querySelectorAll(".subtabs")) {
+  const rowTabs = [...row.querySelectorAll('[role="tab"]')];
+  rowTabs.forEach((subtab, i) => {
+    subtab.addEventListener("click", () => {
+      selectSubTab(subtab);
+      window.scrollTo({ top: 0 });
+    });
+    subtab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      selectSubTab(rowTabs[(i + step + rowTabs.length) % rowTabs.length]);
+    });
+  });
+  // First page of each row is the default, chosen without touching the URL.
+  selectSubTab(rowTabs[0], false, false);
+}
 
 /* ---------- View 1: path tree (data-driven) ---------- */
 
@@ -2749,11 +2785,20 @@ document.getElementById("view-templates").addEventListener("click", (event) => {
 
 /* ---------- open view from the URL ---------- */
 
-// Returns true when the hash named a view; other hashes are in-page anchors and keep their scroll.
+// Returns true when the hash named a view or a sub page; other hashes are in-page anchors and keep their scroll.
 function openFromHash() {
-  const fromHash = document.getElementById(`tab-${location.hash.slice(1)}`);
-  if (!fromHash || !tabs.includes(fromHash)) return false;
-  selectTab(fromHash, false);
+  const name = location.hash.slice(1);
+  const railTab = document.getElementById(`tab-${name}`);
+  if (railTab && tabs.includes(railTab)) {
+    selectTab(railTab, false);
+    return true;
+  }
+  // A link to a sub page opens its parent rail tab first, without taking focus.
+  const subTab = document.getElementById(`subtab-${name}`);
+  if (!subTab) return false;
+  const panel = subTab.closest('[role="tabpanel"]');
+  if (panel) selectTab(document.getElementById(panel.getAttribute("aria-labelledby")), false);
+  selectSubTab(subTab, false);
   return true;
 }
 openFromHash();
@@ -2772,10 +2817,15 @@ const paletteList = document.getElementById("palette-list");
 const searchOpen = document.getElementById("search-open");
 const tabFor = (name) => document.getElementById(`tab-${name}`);
 
-// Brings an element into view inside its tab, opening a closed diagram on the way.
+// Brings an element into view inside its tab, opening every closed panel level on the way.
 function reveal(target) {
-  const panel = target.closest('[role="tabpanel"]');
-  if (panel) selectTab(document.getElementById(panel.getAttribute("aria-labelledby")), false);
+  // Innermost panel first, then the rail panel that holds it.
+  for (let panel = target.closest('[role="tabpanel"]'); panel; panel = panel.parentElement.closest('[role="tabpanel"]')) {
+    const tab = document.getElementById(panel.getAttribute("aria-labelledby"));
+    if (!tab) continue;
+    if (tabs.includes(tab)) selectTab(tab, false);
+    else selectSubTab(tab, false);
+  }
   const details = target.closest("details");
   if (details) details.open = true;
   if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
@@ -2787,6 +2837,14 @@ function buildIndex() {
   const items = tabs.map((tab) => ({
     kind: "View", label: tab.textContent.replace(/^\d+/, ""), go: () => { selectTab(tab); window.scrollTo({ top: 0 }); }
   }));
+  for (const subTab of subtabs) {
+    const panel = subTab.closest('[role="tabpanel"]');
+    const railTab = document.getElementById(panel.getAttribute("aria-labelledby"));
+    items.push({
+      kind: "Page", label: `${railTab.textContent.replace(/^\d+/, "")} — ${subTab.textContent.trim()}`,
+      go: () => { selectTab(railTab, false); selectSubTab(subTab, false); window.scrollTo({ top: 0 }); }
+    });
+  }
   (function walk(nodes) {
     for (const node of nodes) {
       items.push({ kind: "Path", label: node.path + (node.kids ? "/" : ""), sub: [node.what, ...(node.cli || []), node.api].join(" "), go: () => showInPathAnatomy(node.path) });

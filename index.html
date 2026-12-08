@@ -30,7 +30,8 @@
     <button class="tab" role="tab" id="tab-clients" aria-controls="view-clients" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">7</span>Clients</button>
     <button class="tab" role="tab" id="tab-templates" aria-controls="view-templates" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">8</span>Templates</button>
     <button class="tab" role="tab" id="tab-commands" aria-controls="view-commands" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">9</span>Commands</button>
-    <button class="tab" role="tab" id="tab-replication" aria-controls="view-replication" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">10</span>Replication</button>
+    <button class="tab" role="tab" id="tab-replication" aria-controls="view-replication" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">10</span>Resilience</button>
+    <button class="tab" role="tab" id="tab-observability" aria-controls="view-observability" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">11</span>Observability</button>
   </nav>
 </aside>
 
@@ -2271,14 +2272,32 @@ $ vault namespace delete ns1/</code></pre>
     </div>
   </section>
 
-  <!-- View 10: Replication -->
+  <!-- View 10: Resilience -->
   <section class="panel" role="tabpanel" id="view-replication" aria-labelledby="tab-replication" hidden>
     <header class="view-head">
-      <h2 class="view-title">Replication</h2>
-      <p class="lede">Replication keeps several Vault clusters in step. It is a <strong>Vault Enterprise</strong> feature: open source Vault and the dev server have none. There are two kinds, and most real setups use both.</p>
-      <p class="muted">Start with the two kinds, then read the MVP and Recommended setups.</p>
-    <div class="callout ent"><strong>Enterprise/HCP:</strong> everything on this tab needs Vault Enterprise or HCP Vault. Open source has no performance or DR replication. It keeps HA (Raft) inside one cluster, and snapshots for backup.</div>
+      <h2 class="view-title">Resilience</h2>
+      <p class="lede">Resilience is how Vault keeps serving when something fails. It works at three scales: a node (<strong>High availability</strong>), a site (<strong>DR replication</strong>) and read load (<strong>Performance replication</strong>).</p>
+      <p class="muted">Start with the Overview, then read the page for the failure you need to survive.</p>
+    <div class="callout oss"><strong>Open source:</strong> high availability on integrated storage (Raft) and Raft snapshots work in open source Vault.</div>
+    <div class="callout ent"><strong>Enterprise/HCP:</strong> performance and DR replication need Vault Enterprise or HCP Vault. Open source has neither.</div>
     </header>
+
+    <div class="subtabs" role="tablist" aria-label="Resilience pages">
+      <button class="subtab" role="tab" id="subtab-replication-overview" aria-controls="subview-replication-overview" aria-selected="true" tabindex="0">Overview</button>
+      <button class="subtab" role="tab" id="subtab-replication-ha" aria-controls="subview-replication-ha" aria-selected="false" tabindex="-1">High availability</button>
+      <button class="subtab" role="tab" id="subtab-replication-replication" aria-controls="subview-replication-replication" aria-selected="false" tabindex="-1">Replication</button>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-replication-overview" aria-labelledby="subtab-replication-overview">
+    <section class="block">
+      <h2>Three scales of failure</h2>
+      <p>Vault survives failure at three scales, and each scale has its own tool.</p>
+      <ul>
+        <li><strong>Node loss.</strong> A server or a zone fails. <strong>High availability</strong> keeps the one cluster serving.</li>
+        <li><strong>Site loss.</strong> A whole cluster is gone. <strong>DR replication</strong> keeps a warm copy in another site, and an operator promotes the <strong>DR secondary</strong>.</li>
+        <li><strong>Read load.</strong> Clients sit far apart. <strong>Performance replication</strong> puts <strong>Performance secondaries</strong> near them. They answer reads and logins, and forward writes to the primary.</li>
+      </ul>
+    </section>
 
     <section class="block">
       <h2>HA, performance and DR</h2>
@@ -2300,9 +2319,98 @@ $ vault namespace delete ns1/</code></pre>
       </table>
     </div>
       <p>They stack. Run HA (Raft) in every cluster, add performance secondaries where you need read scale, and give each primary a DR secondary. Performance replication is not a backup, and HA is not a DR plan.</p>
+      <p>To keep one cluster serving when a node fails, see <a href="#replication-ha">High availability</a>. To scale reads or survive a lost site, see <a href="#replication-replication">Replication</a>.</p>
       <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/high-availability">High availability</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication">Replication</a>.</p>
     </section>
+    </div>
 
+    <div class="subview" role="tabpanel" id="subview-replication-ha" aria-labelledby="subtab-replication-ha" hidden>
+    <section class="block">
+      <h2>What high availability protects against</h2>
+      <p><strong>High availability</strong> (HA) keeps one cluster serving when a node or a zone fails. The cluster still holds the same data, on the same site.</p>
+      <p>It does not cover site loss. A lost site, a fire, or a bad deploy that takes out the whole cluster is the job of DR replication. The <a href="#replication-overview">Overview table</a> puts the two side by side.</p>
+    </section>
+
+    <section class="block">
+      <h2>How a Raft cluster works</h2>
+      <p>Integrated storage is Vault's built-in storage. It uses the Raft consensus protocol, so it needs no third-party system such as Consul. Each node keeps the data on local disk, and Raft replicates it to every peer.</p>
+      <p>The cluster port is 8201, and its traffic uses mTLS. Every node needs <code>cluster_addr</code>, and should set <code>api_addr</code> as well.</p>
+      <h3>Leader, followers and elections</h3>
+      <p>Every node starts as a <strong>follower</strong>. A follower that misses the leader heartbeat (5s by default) becomes a <strong>candidate</strong> and calls an election. With a quorum of votes it becomes <strong>leader</strong>.</p>
+      <p>The active Vault node is the Raft leader. The standbys are followers, and they forward client requests to the active node.</p>
+      <p>A leader that loses contact with a quorum steps down on its own (leader lease timeout, 2.5s by default). For a planned move, run <code>vault operator step-down</code>. It hands leadership over without waiting for a failure.</p>
+      <h3>Quorum</h3>
+      <p>Quorum is a majority of the voting peers. For N voting nodes it is <code>ceil((N+1)/2)</code>: five voters need three.</p>
+      <p>With quorum, the cluster elects leaders and commits writes. Without it, the cluster is down for writes: no new commits, no elections, no membership changes. Getting it back needs manual recovery.</p>
+    </section>
+
+    <section class="block">
+      <h2>Sizing and failure tolerance</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Voting nodes</th><th>Quorum</th><th>Failures tolerated</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1</td><td>0</td></tr>
+          <tr><td>2</td><td>2</td><td>0</td></tr>
+          <tr><td>3</td><td>2</td><td>1</td></tr>
+          <tr><td>4</td><td>3</td><td>1</td></tr>
+          <tr><td>5</td><td>3</td><td>2</td></tr>
+          <tr><td>6</td><td>4</td><td>2</td></tr>
+          <tr><td>7</td><td>4</td><td>3</td></tr>
+        </tbody>
+      </table>
+    </div>
+      <h3>Best practices</h3>
+      <ul>
+        <li>Run at least five servers in a standard production deployment. That tolerates two failures.</li>
+        <li>Keep the node count odd. An even count adds no failure tolerance and invites voting stalemates.</li>
+        <li>Do not run a single server in production. It has no redundancy and puts data at risk.</li>
+        <li>A two-node cluster tolerates zero failures. If one node dies, the cluster is down until you recover it by hand.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>Joining and leaving a cluster</h2>
+      <p>Start the new node with the same seal configuration as the others, then join it to a leader:</p>
+      <pre><code>vault operator raft join https://vault-a.example.com:8200</code></pre>
+      <p>Or list the leader in a <code>retry_join</code> stanza inside the <code>storage "raft"</code> block, so the node joins when it starts.</p>
+      <p>All nodes must share the seal configuration. With Shamir seals, the new node needs its unseal keys before the join completes. With auto-unseal, the join is automatic.</p>
+      <p>Join one node at a time. Wait for it to be healthy, and a voter, before you add the next.</p>
+      <h3>Autopilot</h3>
+      <p>Autopilot is on by default. A new node joins as a non-voter, syncs to the current Raft index, and is promoted to a voter once it is stable. Autopilot can also remove dead servers for you.</p>
+      <h3>Non-voting nodes</h3>
+      <div class="callout ent"><strong>Enterprise:</strong> non-voting nodes need Vault Enterprise. <code>raft join -non-voter</code> is not in open source, so join voting nodes only there.</div>
+      <p>A non-voting node holds the full data and serves reads, but it does not vote in elections. This is how a performance standby scales reads without changing the quorum.</p>
+      <pre><code>vault operator raft join -non-voter https://vault-a.example.com:8200</code></pre>
+      <h3>Leaving on purpose</h3>
+      <p>To retire a node, remove it from the peer set:</p>
+      <pre><code>vault operator raft remove-peer node-b</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>Snapshots and backup</h2>
+      <p>Raft snapshots its state and compacts the logs on its own. A Vault snapshot is cheap, because the data already lives in BoltDB.</p>
+      <p>For a point-in-time backup, save one and restore it when you need it:</p>
+      <pre><code>vault operator raft snapshot save backup.snap
+vault operator raft snapshot restore backup.snap</code></pre>
+      <p>This page does not repeat the flags. The <a href="#commands">Commands tab</a> covers the operator commands, including <code>raft list-peers</code>, <code>raft snapshot</code> and <code>step-down</code>. <code>vault status</code> reports the seal and standby state, and its exit codes tell scripts the same thing.</p>
+    </section>
+
+    <section class="block">
+      <h2>Losing quorum</h2>
+      <p>Without quorum, nothing commits. To get it back:</p>
+      <ol>
+        <li>Bring the failed nodes back if they can be recovered. This is always the first choice.</li>
+        <li>If a node is gone for good, remove it: <code>vault operator raft remove-peer &lt;node&gt;</code>.</li>
+        <li>If that is not enough, use manual recovery. Put a <code>raft/peers.json</code> file on every remaining node and restart it.</li>
+      </ol>
+      <div class="callout"><strong>Break-glass:</strong> <code>peers.json</code> recovery can commit entries that were never committed. Use it only when no other path works. In an extreme case, a single remaining server self-elects from that file.</div>
+      <p>High availability covers one cluster. The <a href="#replication-overview">Overview</a> shows how it stacks with DR replication to cover a whole site.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/integrated-storage">Integrated storage</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration/storage/raft">Raft storage configuration</a>.</p>
+    </section>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-replication-replication" aria-labelledby="subtab-replication-replication" hidden>
     <section class="block">
       <h2>Performance and DR</h2>
     <div class="table-wrap">
@@ -2578,6 +2686,42 @@ vault write sys/replication/dr/secondary/update-primary \
     </div>
       <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication">Replication</a>, <a href="https://developer.hashicorp.com/vault/tutorials/enterprise/disaster-recovery">DR tutorial</a>, <a href="https://developer.hashicorp.com/vault/tutorials/raft/raft-reference-architecture">Raft reference architecture</a>.</p>
     </section>
+    </div>
+  </section>
+
+  <!-- View 11: Observability -->
+  <section class="panel" role="tabpanel" id="view-observability" aria-labelledby="tab-observability" hidden>
+    <header class="view-head">
+      <h2 class="view-title">Observability</h2>
+      <p class="lede">Placeholder: how Vault tells you what it is doing. Audit devices record every request, logs record what the server does, and telemetry and health endpoints show load.</p>
+    </header>
+
+    <div class="subtabs" role="tablist" aria-label="Observability pages">
+      <button class="subtab" role="tab" id="subtab-observability-overview" aria-controls="subview-observability-overview" aria-selected="true" tabindex="0">Overview</button>
+      <button class="subtab" role="tab" id="subtab-observability-audit" aria-controls="subview-observability-audit" aria-selected="false" tabindex="-1">Audit devices</button>
+      <button class="subtab" role="tab" id="subtab-observability-logs" aria-controls="subview-observability-logs" aria-selected="false" tabindex="-1">Server logs</button>
+      <button class="subtab" role="tab" id="subtab-observability-telemetry" aria-controls="subview-observability-telemetry" aria-selected="false" tabindex="-1">Telemetry &amp; health</button>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-observability-overview" aria-labelledby="subtab-observability-overview">
+      <h2>Overview</h2>
+      <p>Placeholder: the three ways to watch a running Vault, and what each one answers.</p>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-observability-audit" aria-labelledby="subtab-observability-audit" hidden>
+      <h2>Audit devices</h2>
+      <p>Placeholder: every request and response Vault handles, written to a device such as a file or syslog.</p>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-observability-logs" aria-labelledby="subtab-observability-logs" hidden>
+      <h2>Server logs</h2>
+      <p>Placeholder: what the server process itself reports, from startup and seal state to errors.</p>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-observability-telemetry" aria-labelledby="subtab-observability-telemetry" hidden>
+      <h2>Telemetry &amp; health</h2>
+      <p>Placeholder: metrics for load and latency, plus the health and seal-status endpoints.</p>
+    </div>
   </section>
 
 </main>
