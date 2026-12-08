@@ -61,7 +61,9 @@ function selectTab(tab, focus = true) {
     document.getElementById(t.getAttribute("aria-controls")).hidden = !active;
   }
   // The open view lives in the URL, so a link or a reload lands on it.
-  history.replaceState(null, "", `#${tab.id.slice(4)}`);
+  // A tab with sub pages keeps the open sub page in the URL, not just the tab.
+  const sub = document.getElementById(tab.getAttribute("aria-controls")).querySelector('.subtabs [aria-selected="true"]');
+  history.replaceState(null, "", sub ? `#${sub.id.slice(7)}` : `#${tab.id.slice(4)}`);
   // Keeps the chosen tab visible in the sideways tab row on narrow screens.
   tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.focus();
@@ -2795,7 +2797,7 @@ function openFromHash() {
   }
   // A link to a sub page opens its parent rail tab first, without taking focus.
   const subTab = document.getElementById(`subtab-${name}`);
-  if (!subTab) return false;
+  if (!subTab || !subtabs.includes(subTab)) return false;
   const panel = subTab.closest('[role="tabpanel"]');
   if (panel) selectTab(document.getElementById(panel.getAttribute("aria-labelledby")), false);
   selectSubTab(subTab, false);
@@ -2824,7 +2826,7 @@ function reveal(target) {
     const tab = document.getElementById(panel.getAttribute("aria-labelledby"));
     if (!tab) continue;
     if (tabs.includes(tab)) selectTab(tab, false);
-    else selectSubTab(tab, false);
+    else if (subtabs.includes(tab)) selectSubTab(tab, false);
   }
   const details = target.closest("details");
   if (details) details.open = true;
