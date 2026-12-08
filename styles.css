@@ -274,3 +274,8 @@ details.figure > summary:hover { color: var(--color-ink); }
 .columns h3, .compare h2 { font-size: var(--text-lg); margin: 0 0 var(--space-xs); }
 .compare > * { padding: var(--space-lg); }
 .card .compare > * { padding: var(--space-md); }
+
+/* worked examples: a collapsed figure that holds a diagram and commands */
+details.figure.example { margin-top: var(--space-sm); }
+details.figure.example > summary { font-size: var(--text-lg); }
+details.figure.example > :not(summary) { margin-left: var(--space-md); }
