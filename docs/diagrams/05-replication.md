@@ -83,14 +83,14 @@ flowchart TB
 
 ## 4. Promoting a DR secondary
 
-A DR secondary cannot take over by itself. An operator creates a DR operation batch token ahead of time and keeps it safe. After a failure, the operator uses it to promote the secondary, then repoints clients. Performance secondaries that followed the old primary must be updated to follow the new one.
+A DR secondary cannot take over by itself. An operator makes a batch token ahead of time and keeps it safe. After a failure, the operator uses it to generate a DR operation token on the secondary with a quorum of key holders, promotes the secondary, then repoints clients. Performance secondaries that followed the old primary must be updated to follow the new one.
 
 <!-- diagram: dgm16 -->
 ```mermaid
 flowchart TB
   A["Primary fails"]:::deny --> B{"Can the primary<br/>come back soon?"}:::decide
   B -- "yes" --> W["Wait and repair"]:::note
-  B -- "no" --> T["Use the DR operation batch token<br/>made before the failure"]:::step
+  B -- "no" --> T["Generate a DR operation token<br/>with the batch token and a key quorum"]:::step
   T --> P["Promote the DR secondary<br/>sys/replication/dr/secondary/promote"]:::step
   P --> R["Repoint clients<br/>DNS or load balancer"]:::step
   R --> U["Update performance secondaries<br/>to follow the new primary"]:::step
@@ -109,4 +109,67 @@ flowchart TB
   K -- "write to a local mount" --> L2["Stored on this cluster only"]:::ok
   K -- "write to replicated data" --> F["Forwarded to the primary"]:::api
   F --> W["Primary writes and replicates it back"]:::step
+```
+
+## 6. Building the MVP DR pair
+
+Cluster A is the primary and cluster B is its DR secondary. Enable replication first. Make the batch token only after replication works, because the policy and the token role copy to B.
+
+<!-- diagram: dgm18 -->
+```mermaid
+flowchart TB
+  A1["On A: enable DR primary<br/>sys/replication/dr/primary/enable"]:::step --> A2["On A: create a secondary token<br/>sys/replication/dr/primary/secondary-token"]:::step
+  A2 --> B1["On B: enable DR secondary with that token<br/>B's data and keys are replaced by A's"]:::step
+  B1 --> C{"B is ready and<br/>stream-wals?"}:::decide
+  C -- "no" --> F["Check ports 8200 and 8201<br/>and primary_cluster_addr"]:::deny
+  F --> C
+  C -- "yes" --> A3["On A: write the policy and token role<br/>dr-secondary-promotion, failover-handler"]:::step
+  A3 --> A4["On A: mint a batch token"]:::step
+  A4 --> S["Store it outside A and B<br/>and replace it before the TTL ends"]:::note
+  S --> R["Rehearse a failover"]:::ok
+```
+
+## 7. Failing over to the DR secondary
+
+Vault never promotes B by itself. A person decides that A is really down, then generates a DR operation token on B and promotes B. If A is still running, demote A first.
+
+<!-- diagram: dgm19 -->
+```mermaid
+flowchart TB
+  S(["A is unreachable"]):::deny --> Q{"Is A really down?<br/>Check from more than one network"}:::decide
+  Q -- "no, a network fault" --> W["Do not promote<br/>Fix the link"]:::note
+  Q -- "yes" --> T["Get the batch token<br/>from its store"]:::step
+  T --> X{"Is the token<br/>still valid?"}:::decide
+  X -- "no" --> BG["Last resort: enable unauthenticated access<br/>for generate-operation-token on B, then SIGHUP"]:::deny
+  X -- "yes" --> G["On B: generate a DR operation token<br/>a quorum of key holders enters key shares"]:::step
+  BG --> G
+  G --> P["On B: promote<br/>dr_operation_token=..."]:::step
+  P --> R["Repoint clients to B<br/>DNS or load balancer"]:::step
+  R --> D["Delete the DR operation token<br/>Mint a new batch token on B"]:::step
+  D --> O["B is the primary<br/>No DR secondary until A rejoins"]:::ok
+```
+
+## 8. Failing back to the original primary
+
+A comes back and still thinks it is the primary. Keep it away from clients until it is demoted. Rejoining A needs no storage wipe. Staying on B is a valid end state.
+
+<!-- diagram: dgm20 -->
+```mermaid
+flowchart TB
+  S(["A comes back<br/>B is the primary"]):::start --> I["Keep A off the client path"]:::note
+  I --> A1["On A: demote<br/>sys/replication/dr/primary/demote"]:::step
+  A1 --> B1["On B: create a secondary token for A"]:::step
+  B1 --> A2["On A: generate a DR operation token<br/>then update-primary with token and dr_operation_token"]:::step
+  A2 --> Y{"A is in sync?<br/>stream-wals, WALs caught up"}:::decide
+  Y -- "no" --> A2w["Wait"]:::note
+  A2w --> Y
+  Y -- "yes" --> M{"Move the primary<br/>back to A?"}:::decide
+  M -- "no" --> E1["Stay on B<br/>A is the DR secondary"]:::ok
+  M -- "yes" --> B2["On B: demote"]:::step
+  B2 --> A3["On A: generate a DR operation token<br/>then promote"]:::step
+  A3 --> A4["On A: create a secondary token for B"]:::step
+  A4 --> B3["On B: generate a DR operation token<br/>then update-primary"]:::step
+  B3 --> R["Repoint clients to A"]:::step
+  R --> D["Delete the DR operation tokens<br/>Mint a new batch token"]:::step
+  D --> E2["A is the primary again<br/>B is the DR secondary"]:::ok
 ```
