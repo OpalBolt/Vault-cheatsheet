@@ -2220,6 +2220,29 @@ $ vault namespace delete ns1/</code></pre>
     </header>
 
     <section class="block">
+      <h2>HA, performance and DR</h2>
+      <p>Three different tools that answer three different questions. HA keeps one cluster up. The other two connect separate clusters, and are Vault Enterprise features.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>High availability (HA)</th><th>Performance replication</th><th>DR replication</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Question it answers</th><td>What if a node fails?</td><td>How do I serve more reads, closer to clients?</td><td>What if a whole site fails?</td></tr>
+          <tr><th scope="row">Scope</th><td>Nodes inside one cluster</td><td>Separate clusters, often in other regions</td><td>Separate clusters, in another site</td></tr>
+          <tr><th scope="row">How it works</th><td>One active node, the others on standby. With Raft, nodes elect a new leader</td><td>Primary copies replicated data to secondaries</td><td>Primary copies almost everything to a warm secondary</td></tr>
+          <tr><th scope="row">Failover</th><td>Automatic, in seconds</td><td>None. Clients use another secondary or the primary</td><td>Manual. An operator promotes the secondary</td></tr>
+          <tr><th scope="row">Serves clients</th><td>Active node only. Standbys forward requests to it</td><td>Yes: reads and logins on every secondary</td><td>No, until promoted</td></tr>
+          <tr><th scope="row">Tokens and leases</th><td>Shared, same data</td><td>Not copied</td><td>Copied</td></tr>
+          <tr><th scope="row">Loses a zone or node</th><td>Survives</td><td>Not its job</td><td>Not its job</td></tr>
+          <tr><th scope="row">Loses a whole cluster</th><td>No</td><td>Data survives, but secondaries cannot take over as primary</td><td>Yes, after promotion</td></tr>
+          <tr><th scope="row">License</th><td>Open source</td><td>Enterprise</td><td>Enterprise</td></tr>
+        </tbody>
+      </table>
+    </div>
+      <p>They stack. Run HA (Raft) in every cluster, add performance secondaries where you need read scale, and give each primary a DR secondary. Performance replication is not a backup, and HA is not a DR plan.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/high-availability">High availability</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication">Replication</a>.</p>
+    </section>
+
+    <section class="block">
       <h2>Performance and DR</h2>
     <div class="table-wrap">
       <table>
