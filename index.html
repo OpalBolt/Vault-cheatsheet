@@ -2843,6 +2843,7 @@ log_rotate_max_files = 30</code></pre>
           </tbody>
         </table>
       </div>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> 472 and 473 only happen with Enterprise replication. DR secondaries and performance standbys do not exist in open source Vault, and <code>perfstandbyok</code> matters only there. An open source cluster reports 200, 429, 474, 501, 503 or 530.</div>
       <h3>Retuning the codes</h3>
       <p>Query parameters change the codes to fit your load balancer. <code>standbyok</code> and <code>perfstandbyok</code> make standbys return the active code, for load balancers that treat only 200 as healthy. <code>activecode</code>, <code>standbycode</code>, <code>sealedcode</code> and the other code parameters set each code yourself.</p>
     </section>
