@@ -2767,7 +2767,7 @@ function buildIndex() {
   }));
   (function walk(nodes) {
     for (const node of nodes) {
-      items.push({ kind: "Path", label: node.path + (node.kids ? "/" : ""), sub: node.what, go: () => showInPathAnatomy(node.path) });
+      items.push({ kind: "Path", label: node.path + (node.kids ? "/" : ""), sub: [node.what, ...(node.cli || []), node.api].join(" "), go: () => showInPathAnatomy(node.path) });
       if (node.kids) walk(node.kids);
     }
   })(TREE);
