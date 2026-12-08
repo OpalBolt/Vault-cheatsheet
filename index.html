@@ -2326,6 +2326,71 @@ vault write sys/replication/performance/primary/paths-filter/region-2 mode=deny 
     </section>
 
     <section class="block">
+      <h2>DR operation tokens</h2>
+      <p>The DR calls <code>secondary/promote</code> and <code>secondary/update-primary</code> need a <strong>DR operation token</strong>. A normal token does not work, and the primary may be down when you need it. There are two kinds.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Standard DR operation token</th><th>Batch DR operation token</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Made on</th><td>The DR secondary, at failover time</td><td>The primary, ahead of time</td></tr>
+          <tr><th scope="row">How</th><td><code>vault operator generate-root -dr-token</code>. Needs a quorum of recovery keys (or unseal keys)</td><td>An ordinary batch token from a token role. Its policy allows the DR calls</td></tr>
+          <tr><th scope="row">Needs the primary?</th><td>No</td><td>Only to create it. The policy and role replicate to the secondary</td></tr>
+          <tr><th scope="row">Needs key holders?</th><td>Yes, during the outage</td><td>No, at failover. Keys were not used</td></tr>
+          <tr><th scope="row">Lifetime</th><td>Short. Make it when you need it</td><td>Its TTL. It expires, so renew the stock before then</td></tr>
+          <tr><th scope="row">Risk</th><td>Low. It does not exist until needed</td><td>Anyone who holds it can promote. Store it like a root credential</td></tr>
+        </tbody>
+      </table>
+    </div>
+      <h3>Standard token</h3>
+      <pre><code># On the DR secondary
+vault operator generate-root -dr-token -init        # prints a nonce and an OTP
+vault operator generate-root -dr-token              # run once per key holder, enter a recovery key
+vault operator generate-root -dr-token -decode=&lt;encoded_token&gt; -otp=&lt;otp&gt;</code></pre>
+      <h3>Batch token</h3>
+      <p>On the primary, a policy limits the token to the DR calls. Batch tokens carry their own data, so the secondary can check one without the primary.</p>
+      <pre><code># dr-promotion.hcl
+path "sys/replication/dr/secondary/promote" {
+  capabilities = ["update"]
+}
+path "sys/replication/dr/secondary/update-primary" {
+  capabilities = ["update"]
+}
+
+vault policy write dr-promotion dr-promotion.hcl
+vault write auth/token/roles/failover-handler \
+    allowed_policies=dr-promotion orphan=true renewable=false token_type=batch
+vault token create -role=failover-handler -ttl=8h</code></pre>
+      <h4>What does <code>auth/token/roles/failover-handler</code> do?</h4>
+      <p><code>auth/token/</code> is the token auth method. It is always mounted and you cannot remove it. Its <code>roles/&lt;name&gt;</code> path stores a <strong>token role</strong>: a saved template for tokens. The write above saves the template. It creates no token. Later, <code>vault token create -role=failover-handler</code> makes tokens from it.</p>
+      <ul>
+        <li><code>allowed_policies</code>: the only policies a token from this role may have. The creator cannot add others.</li>
+        <li><code>token_type=batch</code>: every token from this role is a batch token. Batch tokens are not stored, so the secondary can check one without the primary.</li>
+        <li><code>orphan=true</code>: the token has no parent. A parent token that expires or is revoked cannot take it down.</li>
+        <li><code>renewable=false</code>: the token cannot extend its life. It ends at its TTL. (Batch tokens cannot be renewed anyway. The flag states the intent.)</li>
+      </ul>
+      <p>The role is the control point. Two permissions are separate: who may <em>write</em> the role (an admin) and who may <em>use</em> it, which needs <code>update</code> on <code>auth/token/create/failover-handler</code>. Give the second to the people who hold failover tokens.</p>
+      <p>This is a normal policy. You control who can promote or repoint a secondary by what the policy grants, and who can make the token by access to the role. Keep the TTL as short as your rehearsal allows.</p>
+      <h3>The two calls</h3>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Path</th><th>Run on</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>sys/replication/dr/secondary/promote</code></td><td>The DR secondary</td><td>Makes it the new primary. Takes <code>dr_operation_token</code></td></tr>
+          <tr><td><code>sys/replication/dr/secondary/update-primary</code></td><td>Another DR secondary</td><td>Points it at the new primary. Takes <code>dr_operation_token</code> and a new <code>token</code> from <code>secondary-token</code> on the new primary</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <pre><code># On the new primary (the promoted cluster)
+vault write sys/replication/dr/primary/secondary-token id=site-c
+
+# On each remaining DR secondary
+vault write sys/replication/dr/secondary/update-primary \
+    dr_operation_token=&lt;token&gt; token=&lt;wrapped_token&gt;</code></pre>
+      <p class="muted">Performance secondaries use a separate call, <code>sys/replication/performance/secondary/update-primary</code>, with a normal token.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication">Replication</a>, <a href="https://developer.hashicorp.com/vault/tutorials/enterprise/disaster-recovery">DR tutorial</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/replication/replication-dr">DR API</a>.</p>
+    </section>
+
+    <section class="block">
       <h2>MVP vs Recommended</h2>
     <div class="table-wrap">
       <table>
