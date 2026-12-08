@@ -133,7 +133,7 @@ const TREE = [
         ]
       },
       {
-        seg: "replication", what: "Enterprise only. Copies Vault data to other clusters. Performance replication serves reads nearby; DR replication is a warm standby.",
+        seg: "replication", ent: "Replication needs Vault Enterprise or HCP Vault Dedicated. Open source Vault has no replication, so these commands fail there.", what: "Enterprise only. Copies Vault data to other clusters. Performance replication serves reads nearby; DR replication is a warm standby.",
         cli: ["vault read sys/replication/status"], api: "GET /v1/sys/replication/status",
         kids: [
           {
@@ -1354,17 +1354,24 @@ const nodeByPath = new Map();
 const linkTrail = [];
 let currentNode = null;
 
-function assignPaths(nodes, parentPath) {
+function assignPaths(nodes, parentPath, parentEnt) {
   for (const node of nodes) {
     node.path = parentPath ? `${parentPath}/${node.seg}` : node.seg;
-    if (node.kids) assignPaths(node.kids, node.path);
+    node.ent = node.ent || parentEnt;
+    if (node.kids) assignPaths(node.kids, node.path, node.ent);
   }
+}
+
+// Enterprise-only nodes get a blue box and a tag. Children inherit both from their parent.
+function entBox(text) {
+  return el("div", { class: "callout ent" }, el("strong", null, "Enterprise:"), " ", text);
 }
 
 function renderTree(nodes) {
   const ul = el("ul", { role: "group" });
   for (const node of nodes) {
-    const label = node.kids ? `${node.seg}/` : node.seg;
+    const base = node.kids ? `${node.seg}/` : node.seg;
+    const label = node.ent ? `${base} (Enterprise)` : base;
     const button = el("button", { type: "button", class: "node", "aria-pressed": "false" }, label);
     button.addEventListener("click", () => {
       linkTrail.length = 0;
@@ -1420,6 +1427,7 @@ function showNode(node, button) {
   detail.replaceChildren(
     ...(back ? [back] : []),
     el("h2", { tabindex: "-1" }, el("code", null, node.path + (node.kids ? "/" : ""))),
+    node.ent ? entBox(node.ent) : null,
     el("p", null, node.what),
     ...sampleParts.slice(0, 2),
     el("h3", null, "Commands"),
@@ -2662,7 +2670,7 @@ function renderWalkthrough() {
 
 /* ---------- init ---------- */
 
-assignPaths(TREE, "");
+assignPaths(TREE, "", null);
 document.querySelectorAll("pre").forEach(trackPre);
 (function indexNodes(nodes) {
   for (const node of nodes) {

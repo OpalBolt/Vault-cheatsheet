@@ -72,7 +72,7 @@
       </div>
     </section>
 
-    <div class="callout">
+    <div class="callout ent">
       <strong>Enterprise/HCP only:</strong> namespaces prefix every path. <code>secret/data/app</code> in namespace <code>team-a</code> becomes <code>team-a/secret/data/app</code>. Set it with <code>-namespace=team-a</code> or <code>VAULT_NAMESPACE=team-a</code>. Open source Vault has no namespaces.
     </div>
     <footer class="view-foot">
@@ -168,6 +168,7 @@ vault kv metadata put -max-versions=3 team-b/app/db  # setting on one secret</co
 
     <section class="block">
       <h2>Local and replicated mounts</h2>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> local mounts and paths filters need Vault Enterprise replication. Open source Vault has no replication, so skip this section there.</div>
       <p>This only matters with Vault Enterprise replication, where several clusters share data. A normal mount is <strong>shared</strong>: its data copies to every secondary. A <strong>local</strong> mount does not copy to performance secondaries. It still copies to DR secondaries, which mirror their primary.</p>
       <pre><code>vault secrets enable -local -path=team-a kv-v2
 vault auth enable -local -path=userpass userpass</code></pre>
@@ -244,6 +245,7 @@ vault write sys/replication/performance/primary/paths-filter/&lt;secondary_id&gt
       <h2 class="view-title">Identity to access</h2>
       <p class="lede">Follow one request from the caller to the secret.</p>
       <p class="muted">The map shows the whole route. Click a step to see what happens and a concrete example.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this tab works in open source Vault.</div>
     </header>
     <details class="figure">
         <summary>Diagram: Identity to access, step by step</summary>
@@ -289,6 +291,7 @@ vault write sys/replication/performance/primary/paths-filter/&lt;secondary_id&gt
     <header class="view-head">
       <h2 class="view-title">Static vs dynamic</h2>
       <p class="lede">Pick the path by asking whether Vault generates the value and who changes it.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this tab works in open source Vault.</div>
     </header>
     <details class="figure">
         <summary>Diagram: Which kind of secret to use</summary>
@@ -377,6 +380,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
     <header class="view-head">
       <h2 class="view-title">Concepts &amp; discovery</h2>
       <p class="lede">Each concept has the same six sections.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this tab works in open source Vault.</div>
       <p class="muted">Pick one from the list. Use the arrow keys to move up and down the list. The examples use KV v2 at <code>secret/</code>, explained in <a href="#kv-title">KV v2 at a glance</a> below.</p>
     </header>
     <details class="figure">
@@ -473,6 +477,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
     <header class="view-head">
       <h2 class="view-title">Walkthrough</h2>
       <p class="lede">One lab, every major object: follow the steps in order on a local dev server.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this tab works in open source Vault.</div>
       <p class="muted">Each step uses the object from the step before. Use two terminals. Terminal 2 keeps the shell variables (<code>ROLE_ID</code>, <code>SECRET_ID</code>, <code>ACCESSOR</code>, <code>ENTITY_ID</code>, <code>APP_TOKEN</code>). If you open a new shell, set them again.</p>
       <p class="walk-progress">
         <progress id="walk-meter" max="1" value="0" aria-label="Steps done"></progress>
@@ -586,6 +591,7 @@ vault lease revoke -prefix database/creds/app            # end all users from th
         </div>
         <div class="cl-pane" id="cl-ap" hidden>
           <h2 tabindex="-1"><code>clients/agent-and-proxy/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> Agent and Proxy both work in open source Vault.</div>
           <p>Both tools run the <code>vault</code> binary as a daemon on the client side. Your app does not log in itself. The daemon logs in, keeps the token fresh, and helps the app reach the Vault HTTP API. Every client still sends a token on each request.</p>
           <div class="table-wrap">
             <table>
@@ -673,6 +679,7 @@ template {
         </div>
         <div class="cl-pane" id="cl-k8s" hidden>
           <h2 tabindex="-1"><code>clients/kubernetes/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> all three Kubernetes tools work in open source Vault.</div>
           <p>Three tools put Vault secrets into pods. Each one calls the Vault HTTP API with a <strong>token</strong>. All three get that token the same way: through the <strong>kubernetes auth method</strong>. Each one installs with a HashiCorp Helm chart. None stores a Vault token in the pod spec.</p>
           <div class="table-wrap">
             <table>
@@ -687,8 +694,8 @@ template {
               </tbody>
             </table>
           </div>
-          <p class="muted">All three work with open source Vault. Kubernetes namespaces are not Vault namespaces (Enterprise/HCP only).</p>
           <p class="muted">Pick a child in the tree for details.</p>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> Vault namespaces. A Kubernetes namespace is not a Vault namespace. Open source Vault has no Vault namespaces, and these three tools do not need them.</div>
         </div>
         
         <div class="cl-pane" id="cl-k8s-auth" hidden>
@@ -941,7 +948,7 @@ print(resp["data"]["data"])</code></pre>
           <p>Use plain HTTP when you do not want an SDK. Any language can call the API this way.</p>
           <h3>How it gets a token</h3>
           <p>Set the token in the <code>X-Vault-Token</code> header. The path matches the API call in the KV v2 table on the Concepts tab.</p>
-          <p><strong>Enterprise/HCP only:</strong> an <code>X-Vault-Namespace</code> header selects the namespace for each call. Open source Vault does not use it.</p>
+          <div class="callout ent"><strong>Enterprise/HCP:</strong> an <code>X-Vault-Namespace</code> header selects the Vault namespace for each call. Open source Vault has no namespaces, so leave this header out.</div>
           <h3>Secret reaches the app as</h3>
           <p class="muted">The answer is JSON. The values are under <code>data.data</code>. The CLI and the SDKs hide this step.</p>
           <h3>Example</h3>
@@ -954,6 +961,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-aws" hidden>
           <h2 tabindex="-1"><code>clients/aws/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> the AWS clients work in open source Vault.</div>
           <p>AWS clients are the Vault clients that run on AWS. Most of them log in with the <code>aws</code> auth method.</p>
           <p class="muted">Pick a child in the tree for details.</p>
         </div>
@@ -997,6 +1005,7 @@ print(resp["data"]["data"])</code></pre>
         </div>
         <div class="cl-pane" id="cl-tools" hidden>
           <h2 tabindex="-1"><code>clients/tools/</code></h2>
+          <div class="callout oss"><strong>Open source:</strong> every tool here works in open source Vault.</div>
           <p>These are other clients you will meet. Each one calls Vault for a different job, such as a shell, a browser, infrastructure code or a CI job.</p>
           <div class="table-wrap">
             <table>
@@ -1118,6 +1127,7 @@ print(resp["data"]["data"])</code></pre>
       <p class="lede">A template is a text file with placeholders. A tool fills the placeholders with secrets from Vault and writes the result to disk. The app reads a normal file and never talks to Vault.</p>
       <p class="muted">Use <code>{{ ... }}</code> for each placeholder. The syntax is Go template syntax with extra functions, such as <code>secret</code>.</p>
     </header>
+    <div class="callout oss"><strong>Open source:</strong> Templates work in OSS. Vault Agent, consul-template, the Agent Injector and the Secrets Operator all render them.</div>
 
     <section class="block">
       <h2>Where does it run?</h2>
@@ -1413,6 +1423,7 @@ Success! Data written to: cubbyhole/app</code></pre>
   <p><code>vault list</code> shows the names under a Vault path. It does not show the values.</p>
   <h3>Default path</h3>
   <p>There is no default path. You pass a full API path, such as <code>identity/entity/id</code>. The command sends a LIST request to <code>/v1/&lt;path&gt;</code>. For KV v2 keys, list the metadata path, such as <code>secret/metadata</code>. Or use <code>vault kv list</code>, which adds the path for you.</p>
+  <div class="callout ent"><strong>Enterprise:</strong> the <code>snapshot-id</code> flag reads names from a loaded Raft snapshot. OSS has no snapshot reads, so use <code>vault list</code> on the live server.</div>
   <h3>Subcommands</h3>
   <p><code>list</code> has no subcommands. Its flags are <code>-format</code> and <code>snapshot-id</code>, which reads names from a loaded raft snapshot.</p>
   <h3>Example</h3>
@@ -1752,6 +1763,7 @@ userpass/    userpass    auth_userpass_6f1c2a9d    n/a</code></pre>
   <h3>Default path</h3>
   <p>These commands do not touch a mount. They act on the plugin catalog at <code>sys/plugins/catalog/&lt;type&gt;/&lt;name&gt;</code>. The type is <code>auth</code>, <code>database</code> or <code>secret</code>. Add <code>-plugin-version</code> or <code>-version</code> to pick a version, sent as <code>?version=</code>. Runtimes use <code>sys/plugins/runtimes/catalog/&lt;type&gt;/&lt;name&gt;</code>.</p>
   <p>The catalog ties into mounting. <code>vault secrets enable</code> and <code>vault auth enable</code> take the plugin name as their last argument. Vault looks that name up in the catalog for the given type. A plugin you register as <code>my-plugin</code> is mounted with <code>vault secrets enable my-plugin</code>. Vault also has built-in plugins that need no registration. The <code>-plugin-version</code> flag on <code>enable</code> picks a version from the catalog.</p>
+  <div class="callout ent"><strong>Enterprise:</strong> <code>-download</code> on <code>plugin register</code> fetches an official plugin. It is Enterprise (beta). OSS needs a plugin binary you supply, with <code>-sha256</code>.</div>
   <h3>Subcommands</h3>
   <div class="table-wrap">
     <table class="stack">
@@ -1803,6 +1815,7 @@ Success! Enabled the my-custom-plugin secrets engine at: my-secrets/</code></pre
 </div>
 <div class="cl-pane" id="cmd-access" hidden>
   <h2 tabindex="-1"><code>commands/access/</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> every command in this group works in Vault open source.</div>
   <p>The access group covers how a client gets a token, what the token may do, and how long secrets last. <code>login</code> gets a token from an auth method. <code>token</code> works with tokens. <code>policy</code> holds the rules that tokens follow. <code>lease</code> works with the time limit on dynamic secrets.</p>
   <div class="table-wrap">
     <table>
@@ -1825,6 +1838,7 @@ Success! Enabled the my-custom-plugin secrets engine at: my-secrets/</code></pre
 
 <div class="cl-pane" id="cmd-login" hidden>
   <h2 tabindex="-1"><code>commands/access/login</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault login</code> authenticates a user or a machine to Vault. A successful login gives a token, and the CLI keeps that token for later requests.</p>
   <h3>Default path</h3>
   <p>The default method is <code>token</code>. It uses no mount. You give it a token as an argument, or type it when asked. Vault then checks the token and stores it.</p>
@@ -1872,6 +1886,7 @@ policies             ["root"]</code></pre>
 
 <div class="cl-pane" id="cmd-token" hidden>
   <h2 tabindex="-1"><code>commands/access/token</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault token</code> groups the commands that create, look up, renew, and revoke tokens. It also shows what a token may do on a path.</p>
   <h3>Default path</h3>
   <p>Token commands call the <code>auth/token/</code> path. This method is always on, and it has no mount you can change. <code>lookup</code> and <code>capabilities</code> use the local token when you pass no token. <code>renew</code> and <code>revoke</code> need a token, an accessor, or <code>-self</code>.</p>
@@ -1919,6 +1934,7 @@ policies             ["default"]</code></pre>
 
 <div class="cl-pane" id="cmd-policy" hidden>
   <h2 tabindex="-1"><code>commands/access/policy</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault policy</code> manages ACL policies. A policy is a set of rules. Each rule names a path and the capabilities a token has on it.</p>
   <h3>Default path</h3>
   <p>Policy commands use the <code>sys/policies/acl/</code> path. You pass only the policy name, not the full path. <code>write</code> reads the rules from a local file. <code>fmt</code> works on a local file and calls no API. It also overwrites that file with the formatted rules.</p>
@@ -1964,6 +1980,7 @@ path "secret/data/app" {
 
 <div class="cl-pane" id="cmd-lease" hidden>
   <h2 tabindex="-1"><code>commands/access/lease</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault lease</code> works with leases on secrets. A lease sets how long a dynamic secret, such as a database user, stays valid. You can look up a lease, renew it, or revoke it.</p>
   <h3>Default path</h3>
   <p>Lease commands use the <code>sys/leases/</code> path. They take no mount. You pass the full lease ID. That is the secret path plus an ID, for example <code>database/creds/readonly/LEASE_ID</code>.</p>
@@ -2014,6 +2031,7 @@ ttl             9m52s</code></pre>
 </div>
 <div class="cl-pane" id="cmd-ops" hidden>
   <h2 tabindex="-1"><code>commands/ops/</code></h2>
+  <div class="callout ent"><strong>Enterprise/HCP:</strong> the <code>namespace</code> command needs Vault Enterprise or HCP Vault. Open source has no namespaces.</div>
   <p>The ops group holds the commands that run and maintain the Vault server itself. Use them to start a new cluster, unseal it, rotate its keys, check its state, turn on audit logging and manage namespaces. Most of these commands call the <code>sys/</code> part of the HTTP API.</p>
   <div class="table-wrap">
     <table>
@@ -2040,6 +2058,7 @@ ttl             9m52s</code></pre>
   <h3>Default path</h3>
   <p>The operator commands take no path. Each subcommand calls a fixed <code>sys/</code> API path, shown in the table. Set <code>VAULT_ADDR</code> to choose the server. <code>init</code> and <code>unseal</code> need no token. Most other subcommands need a token with the right policy.</p>
   <h3>Subcommands</h3>
+<div class="callout ent"><strong>Enterprise:</strong> <code>raft join -non-voter</code> needs Vault Enterprise. In open source, join voting nodes only. <code>operator usage</code> (client count) works in open source, but usage collection is off by default there. Enable it first.</div>
   <div class="table-wrap">
     <table class="stack">
       <thead><tr><th>Subcommand</th><th>What it does</th><th>API path it calls</th><th>Example</th></tr></thead>
@@ -2085,6 +2104,7 @@ Install Time    01 Jan 07 12:30 UTC</code></pre>
 
 <div class="cl-pane" id="cmd-status" hidden>
   <h2 tabindex="-1"><code>commands/ops/status</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> this command works in Vault open source.</div>
   <p><code>vault status</code> prints the state of the Vault server. It shows if the server is sealed, if it is initialized, and how it stores data. Run it first when a server does not answer as you expect.</p>
   <h3>Default path</h3>
   <p>The command takes no path. It calls <code>GET /v1/sys/seal-status</code>. It prints the same result whether the server is sealed or not. Set <code>VAULT_ADDR</code> to choose the server. Use <code>-format</code>, or <code>VAULT_FORMAT</code>, to print <code>table</code>, <code>json</code> or <code>yaml</code>. The exit code is <code>0</code> when the server is unsealed, <code>2</code> when it is sealed and <code>1</code> on an error.</p>
@@ -2124,6 +2144,7 @@ HA Enabled      false</code></pre>
 
 <div class="cl-pane" id="cmd-audit" hidden>
   <h2 tabindex="-1"><code>commands/ops/audit</code></h2>
+  <div class="callout oss"><strong>Open source:</strong> audit devices work in Vault open source.</div>
   <p><code>vault audit</code> turns audit devices on and off. An audit device writes a log entry for each request and each response that Vault handles.</p>
   <h3>Default path</h3>
   <p>An audit device mounts at a path. If you pass no <code>-path</code>, the path is the device type with a slash. For example, <code>vault audit enable file</code> mounts at <code>file/</code>. Use <code>-path=audit/file</code> to pick another path. <code>disable</code> takes the same path, such as <code>file/</code>. The commands call the <code>sys/audit</code> API. Set <code>VAULT_ADDR</code> to choose the server.</p>
@@ -2170,6 +2191,7 @@ Success! Disabled audit device (if it was enabled) at: file/</code></pre>
 
 <div class="cl-pane" id="cmd-namespace" hidden>
   <h2 tabindex="-1"><code>commands/ops/namespace</code></h2>
+  <div class="callout ent"><strong>Enterprise/HCP:</strong> every command on this page needs Vault Enterprise or HCP Vault. Open source has no namespaces.</div>
   <p><code>vault namespace</code> creates, reads, changes and deletes namespaces. A namespace is a separate part of Vault with its own mounts and policies. Namespaces need Vault Enterprise.</p>
   <h3>Default path</h3>
   <p>The commands work in the namespace that your token belongs to. A path you pass, such as <code>ns1/</code>, is relative to that namespace. Set <code>VAULT_NAMESPACE</code> to run a command in another namespace. Set <code>VAULT_ADDR</code> to choose the server.</p>
@@ -2217,6 +2239,7 @@ $ vault namespace delete ns1/</code></pre>
       <h2 class="view-title">Replication</h2>
       <p class="lede">Replication keeps several Vault clusters in step. It is a <strong>Vault Enterprise</strong> feature: open source Vault and the dev server have none. There are two kinds, and most real setups use both.</p>
       <p class="muted">Start with the two kinds, then read the MVP and Recommended setups.</p>
+    <div class="callout ent"><strong>Enterprise/HCP:</strong> everything on this tab needs Vault Enterprise or HCP Vault. Open source has no performance or DR replication. It keeps HA (Raft) inside one cluster, and snapshots for backup.</div>
     </header>
 
     <section class="block">
@@ -2298,7 +2321,8 @@ vault read sys/replication/status</code></pre>
 
     <section class="block">
       <h2>Recommended setup</h2>
-      <p>The primary is a five-node Raft cluster over three availability zones. Each region has a performance secondary for its own clients. Every primary and performance secondary has its own DR secondary in another site. Each cluster auto-unseals with a cloud KMS or HSM.</p>
+      <p>Each cluster auto-unseals with a cloud KMS or HSM.</p>
+    <div class="callout ent"><strong>Enterprise:</strong> HSM auto-unseal needs Vault Enterprise. Cloud KMS auto-unseal (AWS, Azure, GCP) works in open source.</div>
     <details class="figure">
         <summary>Diagram: Recommended setup</summary>
         <p class="muted">A five-node Raft primary spreads over three availability zones, so one zone can fail without losing quorum. Each region has a performance secondary that serves its local clients. Every primary and performance secondary has its own DR secondary in a different site. Each cluster auto-unseals with a cloud KMS or HSM. Regional data sits on local mounts or behind a paths filter.</p>
@@ -2351,6 +2375,7 @@ vault write sys/replication/performance/primary/paths-filter/region-2 mode=deny 
     <section class="block">
       <h2>DR operation tokens</h2>
       <p>The DR calls <code>secondary/promote</code> and <code>secondary/update-primary</code> need a <strong>DR operation token</strong> in the <code>dr_operation_token</code> parameter. Two things work together to get one. People often call both of them "the token", so keep them apart.</p>
+    <div class="callout ent"><strong>Enterprise:</strong> DR operation tokens and the DR calls need Vault Enterprise. Batch tokens and token roles are open source, but the failover flow needs Enterprise.</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>DR operation token</th><th>Batch token</th></tr></thead>
