@@ -145,9 +145,9 @@ const TREE = [
             cli: ["vault read sys/replication/performance/status"], api: "GET /v1/sys/replication/performance/status",
             kids: [
               {
-                seg: "primary", what: "Turns this cluster into a performance primary and creates tokens for secondaries.",
-                cli: ["vault write -f sys/replication/performance/primary/enable", "vault write sys/replication/performance/primary/secondary-token id=<id>"],
-                api: "PUT /v1/sys/replication/performance/primary/enable, PUT .../secondary-token"
+                seg: "primary", what: "Turns this cluster into a performance primary, creates tokens for secondaries, and sets which mounts each secondary receives (paths filter).",
+                cli: ["vault write -f sys/replication/performance/primary/enable", "vault write sys/replication/performance/primary/secondary-token id=<id>", "vault write sys/replication/performance/primary/paths-filter/<secondary_id> mode=allow paths=team-a/"],
+                api: "PUT /v1/sys/replication/performance/primary/enable, PUT .../secondary-token, PUT .../paths-filter/:id"
               },
               {
                 seg: "secondary", what: "Turns this cluster into a performance secondary, using a token from the primary.",

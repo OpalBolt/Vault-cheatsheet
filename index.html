@@ -166,6 +166,37 @@ vault kv metadata put -max-versions=3 team-b/app/db  # setting on one secret</co
     </section>
 
     <section class="block">
+      <h2>Local and replicated mounts</h2>
+      <p>This only matters with Vault Enterprise replication, where several clusters share data. A normal mount is <strong>shared</strong>: its data copies to every secondary. A <strong>local</strong> mount does not copy to performance secondaries. It still copies to DR secondaries, which mirror their primary.</p>
+      <pre><code>vault secrets enable -local -path=team-a kv-v2
+vault auth enable -local -path=userpass userpass</code></pre>
+      <h3>Why use a local mount</h3>
+      <ul>
+        <li><strong>Keep data off performance secondaries.</strong> Create the mount on the primary and its data stays out of the other regions.</li>
+        <li><strong>Store data in one cluster only.</strong> Create the mount on a secondary and its data lives only there. It keeps working while the secondary is cut off from the primary.</li>
+      </ul>
+      <p>Set <code>-local</code> when you enable the mount. To switch a mount between local and shared, disable it and mount it again. Give local mounts paths that no shared mount uses, or replication stops on that secondary. Without replication, as on the dev server, the flag has no visible effect.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication/performance#local-mounts">Local mounts</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication#replicated-data">Replicated data</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/secrets/enable#local">secrets enable -local</a>.</p>
+
+      <h3>Paths filter: choose per secondary</h3>
+      <p>A local mount applies to all performance secondaries. A <strong>paths filter</strong> is finer. You set it on the primary for one performance secondary, and it lists the mounts and namespaces that secondary may receive. DR secondaries do not support filters.</p>
+      <pre><code># Send only these mounts to one secondary
+vault write sys/replication/performance/primary/paths-filter/&lt;secondary_id&gt; \
+    mode=allow paths=team-a/,auth/userpass/
+
+# Send everything except these mounts
+vault write sys/replication/performance/primary/paths-filter/&lt;secondary_id&gt; \
+    mode=deny paths=team-b/</code></pre>
+      <ul>
+        <li><code>&lt;secondary_id&gt;</code> is not a name you choose. Copy the <code>secondary_id</code> field from the secondary's replication status.</li>
+        <li><code>allow</code> replicates only the listed paths. <code>deny</code> replicates everything except the listed paths.</li>
+        <li>A filter also applies to data that already replicated. Adding a <code>deny</code> entry removes that mount from the secondary.</li>
+        <li>After you generate a new activation token and run update primary, create the filter again.</li>
+      </ul>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/enterprise/replication/performance#path-filters">Path filters</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/replication/replication-performance#create-paths-filter">Create paths filter API</a>.</p>
+    </section>
+
+    <section class="block">
       <h2>See what is mounted</h2>
       <ul>
         <li><code>vault secrets list</code> shows the secrets engines and their paths.</li>
