@@ -131,6 +131,48 @@ const TREE = [
             cli: ["vault write sys/wrapping/lookup token=$WRAP_TOKEN"], api: "POST /v1/sys/wrapping/lookup"
           }
         ]
+      },
+      {
+        seg: "replication", what: "Enterprise only. Copies Vault data to other clusters. Performance replication serves reads nearby; DR replication is a warm standby.",
+        cli: ["vault read sys/replication/status"], api: "GET /v1/sys/replication/status",
+        kids: [
+          {
+            seg: "status", what: "Shows the replication state of this cluster, for both performance and DR.",
+            cli: ["vault read sys/replication/status"], api: "GET /v1/sys/replication/status"
+          },
+          {
+            seg: "performance", what: "Performance replication. Secondary clusters serve reads and handle their own tokens and leases.",
+            cli: ["vault read sys/replication/performance/status"], api: "GET /v1/sys/replication/performance/status",
+            kids: [
+              {
+                seg: "primary", what: "Turns this cluster into a performance primary and creates tokens for secondaries.",
+                cli: ["vault write -f sys/replication/performance/primary/enable", "vault write sys/replication/performance/primary/secondary-token id=<id>"],
+                api: "PUT /v1/sys/replication/performance/primary/enable, PUT .../secondary-token"
+              },
+              {
+                seg: "secondary", what: "Turns this cluster into a performance secondary, using a token from the primary.",
+                cli: ["vault write sys/replication/performance/secondary/enable token=$TOKEN"],
+                api: "PUT /v1/sys/replication/performance/secondary/enable"
+              }
+            ]
+          },
+          {
+            seg: "dr", what: "Disaster recovery replication. Secondaries copy everything but serve no client requests until promoted.",
+            cli: ["vault read sys/replication/dr/status"], api: "GET /v1/sys/replication/dr/status",
+            kids: [
+              {
+                seg: "primary", what: "Turns this cluster into a DR primary and creates tokens for secondaries.",
+                cli: ["vault write -f sys/replication/dr/primary/enable", "vault write sys/replication/dr/primary/secondary-token id=<id>"],
+                api: "PUT /v1/sys/replication/dr/primary/enable, PUT .../secondary-token"
+              },
+              {
+                seg: "secondary", what: "Turns this cluster into a DR secondary. Promote it when the primary is lost.",
+                cli: ["vault write sys/replication/dr/secondary/enable token=$TOKEN", "vault write sys/replication/dr/secondary/promote dr_operation_token=$DR_TOKEN"],
+                api: "PUT /v1/sys/replication/dr/secondary/enable, PUT .../promote"
+              }
+            ]
+          }
+        ]
       }
     ]
   },
@@ -432,6 +474,46 @@ const NODE_EXAMPLES = {
     example: "vault write sys/wrapping/lookup token=$WRAP_TOKEN",
     response: "Key                  Value\n---                  -----\ncreation_path        auth/approle/role/web/secret-id\ncreation_time        2026-12-01T12:20:00.000000000Z\ncreation_ttl         1m0s"
   },
+  "sys/replication": {
+    why: "Enterprise only. A grouping path for replication, which copies Vault data to other clusters. Nobody calls it directly. Use sys/replication/status to see the state, then performance or dr to set it up. Not in the dev server or open source Vault.",
+    example: "",
+    response: ""
+  },
+  "sys/replication/status": {
+    why: "Shows whether this cluster takes part in replication and in which role. An operator runs it before and after setup, and when checking that a secondary is in sync.",
+    example: "vault read sys/replication/status",
+    response: "Key                        Value\n---                        -----\ncluster_id                 8b4e2c1a-6d3f-4f7e-9a21-5c0d8e7b3f94\ndr                         map[mode:disabled]\nperformance                map[mode:primary state:running]"
+  },
+  "sys/replication/performance": {
+    why: "A grouping path for performance replication. Secondaries serve reads close to users and keep their own tokens and leases. Use status to check it, primary or secondary to set it up.",
+    example: "vault read sys/replication/performance/status",
+    response: "Key      Value\n---      -----\nmode     disabled"
+  },
+  "sys/replication/performance/primary": {
+    why: "Makes this cluster the performance primary, then creates one secondary token for each cluster that will join. An operator runs it on the main cluster during setup.",
+    example: "vault write sys/replication/performance/primary/secondary-token id=eu-west",
+    response: "Key                             Value\n---                             -----\nwrapping_token                  hvs.EXAMPLEWRAPTOKEN00000005...\nwrapping_token_ttl              30m\nwrapping_token_creation_path    sys/replication/performance/primary/secondary-token"
+  },
+  "sys/replication/performance/secondary": {
+    why: "Makes this cluster a performance secondary. An operator runs it on the new cluster with the token from the primary. Local data on the secondary is wiped.",
+    example: "vault write sys/replication/performance/secondary/enable token=$SECONDARY_TOKEN",
+    response: "WARNING! Request to enable replication on a secondary cluster. Existing data on this cluster is replaced."
+  },
+  "sys/replication/dr": {
+    why: "A grouping path for DR replication. A DR secondary is a warm standby and serves no client requests until promoted. Use status to check it, primary or secondary to set it up.",
+    example: "vault read sys/replication/dr/status",
+    response: "Key      Value\n---      -----\nmode     disabled"
+  },
+  "sys/replication/dr/primary": {
+    why: "Makes this cluster the DR primary, then creates one secondary token for each standby cluster. An operator runs it on the main cluster during setup.",
+    example: "vault write sys/replication/dr/primary/secondary-token id=standby",
+    response: "Key                             Value\n---                             -----\nwrapping_token                  hvs.EXAMPLEWRAPTOKEN00000005...\nwrapping_token_ttl              30m\nwrapping_token_creation_path    sys/replication/dr/primary/secondary-token"
+  },
+  "sys/replication/dr/secondary": {
+    why: "Makes this cluster a DR secondary with a token from the primary. After the primary is lost, an operator promotes it with a DR operation token so it takes over.",
+    example: "vault write sys/replication/dr/secondary/promote dr_operation_token=$DR_TOKEN",
+    response: "Key      Value\n---      -----\nmode     primary"
+  },
   "identity": {
     why: "A grouping path for the identity store, which tracks entities and their login links. Nobody calls it directly. Use identity/entity or identity/entity-alias.",
     example: "",
@@ -688,7 +770,8 @@ const NODE_LINKS = {
       { "path": "sys/policies", "label": "Contains" },
       { "path": "sys/mounts", "label": "Contains" },
       { "path": "sys/leases", "label": "Contains" },
-      { "path": "sys/wrapping", "label": "Contains" }
+      { "path": "sys/wrapping", "label": "Contains" },
+      { "path": "sys/replication", "label": "Contains" }
     ]
   },
   "sys/policies": {
@@ -769,6 +852,77 @@ const NODE_LINKS = {
       { "path": "sys/wrapping/unwrap", "label": "Next step" },
       { "path": "auth/approle/role/<name>/secret-id", "label": "Creation path can point to" },
       { "path": "sys/wrapping", "label": "Part of" }
+    ]
+  },
+  "sys/replication": {
+    "find": "This group has no names of its own. Read the status to see the role of this cluster. Enterprise only.",
+    "findCmds": ["vault read sys/replication/status"],
+    "links": [
+      { "path": "sys/replication/status", "label": "Contains" },
+      { "path": "sys/replication/performance", "label": "Contains" },
+      { "path": "sys/replication/dr", "label": "Contains" },
+      { "path": "sys", "label": "Part of" }
+    ]
+  },
+  "sys/replication/status": {
+    "find": "There are no names to find. Read it on any Enterprise cluster. Open source Vault has no replication.",
+    "findCmds": ["vault read sys/replication/status"],
+    "links": [
+      { "path": "sys/replication/performance", "label": "Details for" },
+      { "path": "sys/replication/dr", "label": "Details for" },
+      { "path": "sys/replication", "label": "Part of" }
+    ]
+  },
+  "sys/replication/performance": {
+    "find": "There are no names to find. Read the status, then pick primary or secondary by the role of the cluster.",
+    "findCmds": ["vault read sys/replication/performance/status"],
+    "links": [
+      { "path": "sys/replication/performance/primary", "label": "Contains" },
+      { "path": "sys/replication/performance/secondary", "label": "Contains" },
+      { "path": "sys/replication", "label": "Part of" }
+    ]
+  },
+  "sys/replication/performance/primary": {
+    "find": "Secondary IDs are names you choose when you create a secondary token. Read the status to see the secondaries that joined.",
+    "findCmds": ["vault read sys/replication/performance/status"],
+    "links": [
+      { "path": "sys/replication/performance/secondary", "label": "Its token is used on" },
+      { "path": "sys/replication/status", "label": "Check with" },
+      { "path": "sys/replication/performance", "label": "Part of" }
+    ]
+  },
+  "sys/replication/performance/secondary": {
+    "find": "The token comes from secondary-token on the primary. It is a wrapping token that expires, so enable soon after you get it.",
+    "findCmds": ["vault read sys/replication/performance/status"],
+    "links": [
+      { "path": "sys/replication/performance/primary", "label": "Token comes from" },
+      { "path": "sys/replication/performance", "label": "Part of" }
+    ]
+  },
+  "sys/replication/dr": {
+    "find": "There are no names to find. Read the status, then pick primary or secondary by the role of the cluster.",
+    "findCmds": ["vault read sys/replication/dr/status"],
+    "links": [
+      { "path": "sys/replication/dr/primary", "label": "Contains" },
+      { "path": "sys/replication/dr/secondary", "label": "Contains" },
+      { "path": "sys/replication", "label": "Part of" }
+    ]
+  },
+  "sys/replication/dr/primary": {
+    "find": "Secondary IDs are names you choose when you create a secondary token. Read the status to see the secondaries that joined.",
+    "findCmds": ["vault read sys/replication/dr/status"],
+    "links": [
+      { "path": "sys/replication/dr/secondary", "label": "Its token is used on" },
+      { "path": "sys/replication/status", "label": "Check with" },
+      { "path": "sys/replication/dr", "label": "Part of" }
+    ]
+  },
+  "sys/replication/dr/secondary": {
+    "find": "The enable token comes from secondary-token on the primary. The DR operation token for promote is made in advance on the primary.",
+    "findCmds": ["vault read sys/replication/dr/status"],
+    "links": [
+      { "path": "sys/replication/dr/primary", "label": "Token comes from" },
+      { "path": "sys/replication/dr", "label": "Part of" }
     ]
   },
   "identity": {
@@ -1428,6 +1582,7 @@ const MOUNT_MAP = [
       ["sys/mounts", "Enabled secrets engines"],
       ["sys/auth", "Enabled auth methods"],
       ["sys/leases", "Lease lookup, renew, revoke"],
+      ["sys/replication", "Cluster replication (Enterprise)"],
       ["identity/entity", "Entities (built in)"],
       ["identity/entity-alias", "Aliases (built in)"]
     ],
