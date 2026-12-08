@@ -79,6 +79,30 @@ The `vault` binary run next to an app. It does auto-auth and renders secrets int
 **Vault Proxy**:
 The `vault` binary run next to an app as an API proxy. It does auto-auth and adds the token to the app's requests. It does not render templates.
 
+### Surviving failures
+
+**Resilience**:
+The property of a Vault deployment that survives failure at three scales: node loss (HA), site loss (DR replication) and read load (performance replication).
+_Avoid_: Reliability, redundancy
+
+**High availability (HA)**:
+Vault running as an integrated-storage (raft) cluster that elects a leader and fails over when a peer is lost. It covers node loss; site loss needs DR replication.
+_Avoid_: Failover, clustering
+
+### Watching Vault
+
+**Audit device**:
+A mount that records every request and response Vault handles, for the security trail. What it writes is the audit log.
+_Avoid_: Audit log, logging backend
+
+**Server log**:
+Vault's own operational output (levels: error, warn, info, …), where elections, unseal events and failures appear. Not the security trail.
+_Avoid_: Audit log, application log
+
+**Telemetry**:
+Vault's built-in metrics stream — counters and gauges per subsystem — exposed at `sys/metrics` for Prometheus or statsd.
+_Avoid_: Monitoring, tracing
+
 ### Enterprise/HCP only
 
 **Namespace**:
