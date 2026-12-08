@@ -90,7 +90,7 @@ const TREE = [
     oss: "Everything here works in open source Vault except replication. Replication needs Vault Enterprise or HCP Vault Dedicated.",
     kids: [
       {
-        seg: "policies", what: "Policy management. Each named policy lives under acl/.",
+        seg: "policies", oss: "Everything here works in open source Vault.", what: "Policy management. Each named policy lives under acl/.",
         cli: ["vault policy list"], api: "LIST /v1/sys/policies/acl",
         kids: [
           {
@@ -107,20 +107,20 @@ const TREE = [
         ]
       },
       {
-        seg: "mounts", what: "Lists and changes where secrets engines are mounted.",
+        seg: "mounts", oss: "Everything here works in open source Vault.", what: "Lists and changes where secrets engines are mounted.",
         cli: ["vault secrets list", "vault secrets enable -path=database database"], api: "GET /v1/sys/mounts",
       },
       {
-        seg: "auth", what: "Lists and enables auth methods. Not the auth/ mounts themselves; those are the identities.",
+        seg: "auth", oss: "Everything here works in open source Vault.", what: "Lists and enables auth methods. Not the auth/ mounts themselves; those are the identities.",
         cli: ["vault auth list", "vault auth enable approle"], api: "GET /v1/sys/auth",
       },
       {
-        seg: "leases", what: "Lease management for dynamic secrets and tokens: look up, renew and revoke.",
+        seg: "leases", oss: "Everything here works in open source Vault.", what: "Lease management for dynamic secrets and tokens: look up, renew and revoke.",
         cli: ["vault lease renew $LEASE_ID", "vault lease revoke $LEASE_ID", "vault lease revoke -prefix database/creds/app"],
         api: "PUT /v1/sys/leases/renew, PUT /v1/sys/leases/revoke",
       },
       {
-        seg: "wrapping", what: "Response wrapping. Turns a single-use wrapping token into the response it holds, or checks a wrapping token without using it.",
+        seg: "wrapping", oss: "Everything here works in open source Vault.", what: "Response wrapping. Turns a single-use wrapping token into the response it holds, or checks a wrapping token without using it.",
         cli: [], api: "POST /v1/sys/wrapping/unwrap, POST /v1/sys/wrapping/lookup",
         kids: [
           {
