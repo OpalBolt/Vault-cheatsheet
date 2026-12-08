@@ -83,3 +83,18 @@ The `vault` binary run next to an app as an API proxy. It does auto-auth and add
 
 **Namespace**:
 An isolated Vault tenant with its own mounts, policies and auth methods. Not in open source Vault.
+
+**Primary cluster**:
+The cluster that accepts writes to replicated data and copies them to its secondaries. Enterprise only.
+
+**DR secondary**:
+A warm standby of a primary. It copies everything, including tokens and leases, serves no client requests, and takes over only when an operator promotes it.
+
+**Performance secondary**:
+A cluster that copies the primary's replicated data and serves client reads and logins. It forwards writes to the primary.
+
+**Local mount**:
+A mount enabled with `-local`. Its data stays on the cluster where it was created and does not copy to performance secondaries. DR secondaries still copy it.
+
+**Paths filter**:
+A rule on the primary, set per performance secondary, that lists the mounts and namespaces that secondary may (`allow`) or may not (`deny`) receive. DR secondaries do not support it.
