@@ -3281,7 +3281,87 @@ max_lease_ttl     = "768h"</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-root" aria-labelledby="subtab-ops-root" hidden>
-    <!-- Filled by the Dangers of root implementer. -->
+    <div class="callout oss"><strong>Open source:</strong> root tokens and the generate-root workflow work in open source Vault. Only administrative namespaces need Enterprise.</div>
+
+    <section class="block">
+      <h2>Two different roots</h2>
+      <p>This page covers two different things that share a name and a property: <strong>the Vault root token</strong> and <strong>the Unix root account</strong>. Both are unconstrained, and both are avoidable for daily work.</p>
+    </section>
+
+    <section class="block">
+      <h2>The token that can do anything</h2>
+      <p>Root tokens carry the built-in <code>root</code> policy. They can do anything in Vault. <em>Anything.</em></p>
+      <p>They are also the only tokens that can be set to never expire without renewal:</p>
+      <ul>
+        <li>A root token may carry a TTL.</li>
+        <li>TTL 0 means the token never expires.</li>
+        <li>A root token that has an expiration cannot create a never-expiring one.</li>
+      </ul>
+      <p>A root token comes to exist in only three ways:</p>
+      <ul>
+        <li>As the initial token emitted at <code>vault operator init</code>.</li>
+        <li>Created by another root token.</li>
+        <li>Generated with <code>vault operator generate-root</code> by a quorum of unseal key holders.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>The initial root token</h2>
+      <p>The workflow for the initial root token is short:</p>
+      <ul>
+        <li>Use it only for initial setup — enabling auth methods so real users can log in.</li>
+        <li>Treat Vault configuration as code, and manage policies in version control.</li>
+        <li>Revoke the token when setup is done.</li>
+      </ul>
+      <p>Generate a fresh root token when you need one later, and revoke it again after use:</p>
+      <pre><code>vault token revoke "&lt;token&gt;"</code></pre>
+      <p>The recommended-patterns doc names the anti-pattern directly: a token that performs all actions and never expires, with unrestricted access to all paths. Sharing root tokens is a security risk.</p>
+    </section>
+
+    <section class="block">
+      <h2>Generating a root token in an emergency</h2>
+      <p>When you need a root token later, no single person can make one. A quorum of key holders must take part — unseal key holders, or recovery key holders when you use auto-unseal. The documented workflow:</p>
+      <pre><code># Start the attempt. It returns an OTP and a nonce.
+vault operator generate-root -init
+
+# Distribute the nonce to each key holder. The same nonce
+# must accompany every submitted key.
+vault operator generate-root -nonce=&lt;nonce&gt;
+
+# When quorum is reached, decode the encoded token
+# with the OTP from the -init step.
+vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pre>
+      <ul>
+        <li>PGP keys can replace the OTP.</li>
+        <li><code>-cancel</code> resets the attempt and discards the submitted keys.</li>
+        <li><code>-status</code> shows progress.</li>
+      </ul>
+      <p>The <a href="#commands">Commands</a> tab covers these calls.</p>
+    </section>
+
+    <section class="block">
+      <h2>The Unix root account</h2>
+      <p>Do not run the Vault server as the Unix root account. Run it as a dedicated, unprivileged service account:</p>
+      <ul>
+        <li>Vault is designed to run as an unprivileged user.</li>
+        <li>A non-root account defends against privilege-escalation attacks.</li>
+        <li>The account should not write its own binary or config, or anything beyond its storage directories and audit logs.</li>
+      </ul>
+      <p>The packaged systemd unit adds filesystem and capability lockdowns on top. See <a href="#ops-system">System config</a> for both the service account and the unit.</p>
+    </section>
+
+    <section class="block">
+      <h2>What to do instead</h2>
+      <p>For day-to-day administration, avoid root tokens entirely:</p>
+      <ul>
+        <li>Use named policies that grant each operator only what they need.</li>
+        <li>Reserve root tokens for setup and emergencies, for the shortest time possible.</li>
+      </ul>
+      <p>See <a href="#ops-privilege">Minimal privileges</a>.</p>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> administrative namespaces give day-to-day admins a predefined subset of system endpoints, so the root namespace is used only when strictly necessary. Break-glass access is the generate-root workflow above — used briefly, revoked immediately.</div>
+    </section>
+
+    <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/generate-root-token">Generate a root token</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/generate-root">generate-root command</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns">Recommended patterns</a>.</p>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-privilege" aria-labelledby="subtab-ops-privilege" hidden>
