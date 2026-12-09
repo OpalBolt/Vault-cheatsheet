@@ -2912,6 +2912,7 @@ log_rotate_max_files = 30</code></pre>
         <li><a href="#ops-upgrade">A current Vault version</a>.</li>
       </ul>
       <div class="callout"><strong>Sourcing:</strong> every claim on these pages cites HashiCorp's own docs or tutorials. Each page ends with its sources.</div>
+      <div class="callout"><strong>License marks:</strong> each page states its open-source coverage, and Enterprise-only features sit in their own marked boxes.</div>
       <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>.</p>
     </section>
     </div>
@@ -2919,6 +2920,7 @@ log_rotate_max_files = 30</code></pre>
     <div class="subview" role="tabpanel" id="subview-ops-system" aria-labelledby="subtab-ops-system" hidden>
     <section class="block">
       <h2>One host, one job</h2>
+      <div class="callout oss"><strong>Open source:</strong> everything on this page applies to open source Vault and Vault Enterprise alike. It is host guidance, not a Vault feature.</div>
       <p>Vault should be the sole user process on its machine. If another process on the same host is compromised, it can try to reach the Vault process. Prefer bare metal over a virtual machine, and a virtual machine over a container.</p>
       <p>Run Vault as a dedicated, unprivileged service account. Give that account minimal write privileges: it should not be able to overwrite the Vault binary or any configuration files. Limit what it can write to local storage (such as Integrated Storage) and file audit device logs.</p>
       <p>Disable SSH and remote desktop on a single-tenant Vault machine. Users reach Vault through its API over the network. For debugging, use a centralized logging and telemetry solution instead of logging in — see <a href="#observability-logs">Server logs</a>. The <a href="#ops-root">Dangers of root</a> page covers why the service account must not be root.</p>
