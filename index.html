@@ -2972,7 +2972,7 @@ ProtectHome=read-only
 PrivateDevices=yes
 NoNewPrivileges=yes</code></pre>
       <p>Mechanisms like SELinux and AppArmor add further layers of security. Vault runs on several operating systems, but Linux is recommended because of these security primitives.</p>
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/get-vault/install-binary">Install binary</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration">Configuration</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/get-vault/install-binary" rel="noopener">Install binary</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration" rel="noopener">Configuration</a>.</p>
     </section>
     </div>
 
@@ -2980,10 +2980,9 @@ NoNewPrivileges=yes</code></pre>
     <section class="block">
       <h2>Why upgrade often</h2>
       <p>Vault is actively developed, and you should upgrade it often to pick up security fixes. Fix releases carry security patches and bug fixes. HashiCorp strongly recommends upgrading to the latest fix release for supported major releases as soon as possible.</p>
-      <p>Keep a frequent upgrade cadence. Watch the release announcements and read the changelog for each version you move to.</p>
+      <p>Keep a frequent upgrade cadence. Read the upgrade notes for every version you move through.</p>
+      <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, except the two Enterprise boxes marked below.</div>
     </section>
-
-    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, except the two Enterprise boxes marked below.</div>
 
     <section class="block">
       <h2>One server</h2>
@@ -3010,7 +3009,7 @@ NoNewPrivileges=yes</code></pre>
 
     <section class="block">
       <h2>How far can you jump</h2>
-      <p>The docs say large jumps are supported — their example is 1.3.10 to 1.7.x. There is no one-minor-at-a-time rule.</p>
+      <p>The docs say large jumps are supported — their example is 1.3.10 to 1.7.x — and they state no one-minor-at-a-time rule.</p>
       <p>The real requirement: read the upgrade notes of every version in between.</p>
     </section>
 
@@ -3025,10 +3024,13 @@ NoNewPrivileges=yes</code></pre>
 
     <section class="block">
       <h2>The immutable pattern</h2>
-      <p>Bring up new servers running the new version, attached to the same storage, and let them take over. Then retire the old servers. This removes the need for remote access and upgrade orchestration on running nodes.</p>
+      <p>Bring up new servers running the new version, attached to the same storage, and let them take over. Then retire the old servers. This reduces the need for remote access and upgrade orchestration on running nodes.</p>
     </section>
 
-    <div class="callout ent"><strong>Enterprise/HCP:</strong> with Enterprise replication, upgrade the secondaries first and verify each one. Leaf clusters with no downstreams go first; the primary goes last. It is never safe to replicate from a newer version of Vault to an older one. See <a href="#replication-replication">Replication</a>.</div>
+    <section class="block">
+      <h2>Replication order</h2>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> with Enterprise replication, upgrade the secondaries first and verify each one. Leaf clusters with no downstreams go first; the primary goes last. It is never safe to replicate from a newer version of Vault to an older one. See <a href="#replication-replication">Replication</a>.</div>
+    </section>
 
     <section class="block">
       <h2>Versions, before and after</h2>
@@ -3038,15 +3040,14 @@ vault operator raft list-peers
 vault operator raft autopilot state</code></pre>
       <p><code>list-peers</code> shows details for every server in the Raft cluster. <code>autopilot state</code> lists each server's version.</p>
       <p>After an upgrade, record the load baseline again — the new version may behave differently under the same traffic. See <a href="#ops-baselines">Usage baselines</a>.</p>
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/upgrade">Upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/vault-ha-upgrade">Vault HA upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/replicated-deployment">Replicated deployment</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/integrated-storage/autopilot">Autopilot</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/automated-upgrades">Automated upgrades</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/raft">Raft commands</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/release-cadence">Release cadence</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/upgrade" rel="noopener">Upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/vault-ha-upgrade" rel="noopener">Vault HA upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/replicated-deployment" rel="noopener">Replicated deployment</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/integrated-storage/autopilot" rel="noopener">Autopilot</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/automated-upgrades" rel="noopener">Automated upgrades</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/raft" rel="noopener">Raft commands</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/release-cadence" rel="noopener">Release cadence</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>.</p>
     </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-leases" aria-labelledby="subtab-ops-leases" hidden>
-    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault.</div>
-
     <section class="block">
       <h2>A lease is a deadline</h2>
+      <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault.</div>
       <p>Dynamic secrets and tokens carry a lease. When a lease expires, Vault revokes it automatically — the credential stops working and Vault prevents any further renewals. This page is about choosing that deadline. For the underlying model of dynamic versus static secrets, see <a href="#compare">Static vs dynamic</a>.</p>
     </section>
 
@@ -3098,7 +3099,7 @@ max_lease_ttl     = "768h"</code></pre>
       <h2>Seeing what is out there</h2>
       <p>Look up one lease — its TTL and expiry time — with <code>vault lease lookup &lt;lease_id&gt;</code>. To browse lease IDs, send a <code>LIST</code> request to <code>sys/leases/lookup/&lt;prefix&gt;/</code>; it returns the keys one level down, so you walk the tree prefix by prefix.</p>
       <p>For the cluster-wide picture, watch lease-count metrics rather than listing leases. See <a href="#ops-baselines">Usage baselines</a> and <a href="#ops-quotas">Quotas</a>.</p>
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/configuration">Configuration</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/secrets/tune">secrets tune</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/tune-lease-ttl">Tune lease TTL</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2">KV v2</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns">Recommended patterns</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/administration-guide/dynamic-secrets-management">Validated Designs: dynamic secrets</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/configuration" rel="noopener">Configuration</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/secrets/tune" rel="noopener">secrets tune</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune" rel="noopener">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens" rel="noopener">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease" rel="noopener">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/tune-lease-ttl" rel="noopener">Tune lease TTL</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2" rel="noopener">KV v2</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns" rel="noopener">Recommended patterns</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/administration-guide/dynamic-secrets-management" rel="noopener">Validated Designs: dynamic secrets</a>.</p>
     </section>
     </div>
 
@@ -3167,7 +3168,7 @@ max_lease_ttl     = "768h"</code></pre>
       <p>HashiCorp's Raft reference architecture describes recommended infrastructure for production deployments.</p>
       <p>The Validated Designs guide frames its hardware recommendations as a starting point to observe and adjust from, not a fixed answer.</p>
       <p>For performance investigation, the USE method page guides what to measure.</p>
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics">Key metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/authn">Auth metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system">Core system metrics</a>, <a href="https://developer.hashicorp.com/vault/tutorials/day-one-raft/raft-reference-architecture">Raft reference architecture</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/installation-guide/vms/detailed-design">Validated Designs detailed design</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tune-server-performance">Tune server performance</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics" rel="noopener">Key metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/authn" rel="noopener">Auth metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system" rel="noopener">Core system metrics</a>, <a href="https://developer.hashicorp.com/vault/tutorials/day-one-raft/raft-reference-architecture" rel="noopener">Raft reference architecture</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/installation-guide/vms/detailed-design" rel="noopener">Validated Designs detailed design</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tune-server-performance" rel="noopener">Tune server performance</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry" rel="noopener">Telemetry</a>.</p>
     </section>
     </div>
 
@@ -3267,25 +3268,24 @@ max_lease_ttl     = "768h"</code></pre>
       <pre><code>vault write sys/quotas/config \
   enable_rate_limit_audit_logging=true \
   enable_rate_limit_response_headers=true</code></pre>
-      <p><code>enable_rate_limit_response_headers</code> adds quota headers to responses, so clients can see how close they are to the limit.</p>
+      <p><code>enable_rate_limit_response_headers</code> adds quota headers to responses.</p>
       <p>Watch the metric <code>vault.quota.rate_limit.violation</code> to tune your limits. Lease-count quotas report <code>vault.quota.lease_count.counter</code>, <code>vault.quota.lease_count.max</code> and <code>vault.quota.lease_count.violation</code> the same way. A limit that blocks legitimate requests is misconfigured, not strict. Raise it until violations come only from the traffic you meant to stop.</p>
       <p class="muted">Sources:
-        <a href="https://developer.hashicorp.com/vault/docs/concepts/resource-quotas">Resource quotas</a>,
-        <a href="https://developer.hashicorp.com/vault/api-docs/system/rate-limit-quotas">Rate-limit quota API</a>,
-        <a href="https://developer.hashicorp.com/vault/docs/configuration/create-rate-limit-quota">Create rate limit quota</a>,
-        <a href="https://developer.hashicorp.com/vault/docs/enterprise/lease-count-quotas">Lease-count quotas</a>,
-        <a href="https://developer.hashicorp.com/vault/api-docs/system/lease-count-quotas">Lease-count quota API</a>,
-        <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics">Key metrics</a>,
-        <a href="https://developer.hashicorp.com/vault/tutorials/operations/resource-quotas">Protecting Vault with resource quotas</a>.</p>
+        <a href="https://developer.hashicorp.com/vault/docs/concepts/resource-quotas" rel="noopener">Resource quotas</a>,
+        <a href="https://developer.hashicorp.com/vault/api-docs/system/rate-limit-quotas" rel="noopener">Rate-limit quota API</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/configuration/create-rate-limit-quota" rel="noopener">Create rate limit quota</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/enterprise/lease-count-quotas" rel="noopener">Lease-count quotas</a>,
+        <a href="https://developer.hashicorp.com/vault/api-docs/system/lease-count-quotas" rel="noopener">Lease-count quota API</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics" rel="noopener">Key metrics</a>,
+        <a href="https://developer.hashicorp.com/vault/tutorials/operations/resource-quotas" rel="noopener">Protecting Vault with resource quotas</a>.</p>
     </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-root" aria-labelledby="subtab-ops-root" hidden>
-    <div class="callout oss"><strong>Open source:</strong> root tokens and the generate-root workflow work in open source Vault. Only administrative namespaces need Enterprise.</div>
-
     <section class="block">
       <h2>Two different roots</h2>
       <p>This page covers two different things that share a name and a property: <strong>the Vault root token</strong> and <strong>the Unix root account</strong>. Both are unconstrained, and both are avoidable for daily work.</p>
+      <div class="callout oss"><strong>Open source:</strong> root tokens and the generate-root workflow work in open source Vault. Only administrative namespaces need Enterprise.</div>
     </section>
 
     <section class="block">
@@ -3358,19 +3358,16 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
         <li>Reserve root tokens for setup and emergencies, for the shortest time possible.</li>
       </ul>
       <p>See <a href="#ops-privilege">Minimal privileges</a>.</p>
-      <div class="callout ent"><strong>Enterprise/HCP:</strong> administrative namespaces give day-to-day admins a predefined subset of system endpoints, so the root namespace is used only when strictly necessary. Break-glass access is the generate-root workflow above — used briefly, revoked immediately.</div>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> administrative namespaces give day-to-day admins a predefined subset of system endpoints, so the root namespace is used only when strictly necessary. When you need root access again, use the generate-root workflow above and revoke the token immediately after use.</div>
     </section>
 
-    <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/generate-root-token">Generate a root token</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/generate-root">generate-root command</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns">Recommended patterns</a>.</p>
+    <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens" rel="noopener">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/generate-root-token" rel="noopener">Generate a root token</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/generate-root" rel="noopener">generate-root command</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns" rel="noopener">Recommended patterns</a>.</p>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-privilege" aria-labelledby="subtab-ops-privilege" hidden>
-    <div class="callout oss">
-      <strong>Open source:</strong> everything on this page works in open source Vault. Only administrative namespaces need Enterprise.
-    </div>
-
     <section class="block">
       <h2>Deny is the default</h2>
+      <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault. Only administrative namespaces need Enterprise.</div>
       <p>Vault policies are <strong>deny by default</strong>. An empty policy grants no permission in the system.</p>
       <p>Every capability a caller has was granted somewhere, so every capability is auditable back to a policy.</p>
       <p>A policy is an allow-list: it grants capabilities, such as <code>read</code> or <code>write</code>, on paths. A token with no policy can do nothing.</p>
@@ -3409,7 +3406,7 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
       <h2>The default policy</h2>
       <p><code>default</code> is a built-in Vault policy that cannot be removed. Vault attaches it to all tokens unless a supporting auth method excludes it at token creation time.</p>
       <p>It contains basic self-service functionality, such as the ability for a token to look up data about itself and to use its cubbyhole.</p>
-      <p>That keeps it small on purpose. It grants nothing beyond the token's own affairs.</p>
+      <p>Its documented grants concern the token's own affairs.</p>
       <p>Everything else a token can reach comes from the policies you attach to it.</p>
       <p>Vault is not prescriptive about the policy's contents. You can modify it to suit your needs, and Vault will never overwrite your modifications.</p>
       <p>That cuts both ways: do not assume the policy grants only what the docs describe. Read it before you trim it.</p>
@@ -3449,15 +3446,14 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     </section>
 
     <section class="block">
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/policies">Policies</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/disable">auth disable</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/policies" rel="noopener">Policies</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease" rel="noopener">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/disable" rel="noopener">auth disable</a>.</p>
     </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-lockout" aria-labelledby="subtab-ops-lockout" hidden>
-    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, from version 1.13.</div>
-
     <section class="block">
       <h2>What lockout does</h2>
+      <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, from version 1.13.</div>
       <p>After repeated failed logins, Vault stops validating that user's credentials for a while and returns permission denied immediately. This defeats automated and targeted password guessing. The feature is enabled by default since Vault 1.13.</p>
       <p>Lockout is supported only by the userpass, ldap and approle auth methods. Tokens, certificates and other methods do not lock users out.</p>
     </section>
@@ -3489,17 +3485,17 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
 
     <section class="block">
       <h2>What lockout tells an attacker</h2>
-      <div class="callout"><strong>Trade-off:</strong> lockout happens early in request processing, so it can leak whether a username exists. An attacker who keeps one username below the threshold and sees different responses for different names learns which names are real. Weigh this when you tune the threshold.</div>
+      <div class="callout"><strong>Trade-off:</strong> lockout happens early in request processing, so it can leak whether a username exists. An attacker can compare responses for different names and learn which names are real. Weigh this when you tune the threshold.</div>
     </section>
 
     <section class="block">
       <h2>The other lockout: you</h2>
-      <p>Operators get locked out too, in a different way. Lose the unseal keys (or the recovery keys with auto-unseal), and nobody can unseal Vault. Regaining a root token needs a quorum of key holders through generate-root. See <a href="#ops-root">Dangers of root</a>.</p>
-      <p>In DR replication, promotion needs operation tokens, and those must be created and stored ahead of a failure. See <a href="#replication-replication">Replication</a>. Break-glass paths are worth writing down and testing before you need them.</p>
+      <p>Operators get locked out too: regaining a root token needs a quorum of key holders through generate-root. See <a href="#ops-root">Dangers of root</a>.</p>
+      <p>In DR replication, promotion needs operation tokens, and those must be created and stored ahead of a failure. See <a href="#replication-replication">Replication</a>.</p>
     </section>
 
     <section class="block">
-      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/user-lockout">User lockout</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration/user-lockout">User lockout configuration</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/user-lockout">/sys/locked-users API</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system">Core system metrics</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/user-lockout" rel="noopener">User lockout</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration/user-lockout" rel="noopener">User lockout configuration</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/user-lockout" rel="noopener">/sys/locked-users API</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune" rel="noopener">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system" rel="noopener">Core system metrics</a>.</p>
     </section>
     </div>
   </section>
