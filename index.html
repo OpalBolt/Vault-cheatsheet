@@ -3103,7 +3103,72 @@ max_lease_ttl     = "768h"</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-baselines" aria-labelledby="subtab-ops-baselines" hidden>
-    <!-- Filled by the Usage baselines implementer. -->
+    <section class="block">
+      <h2>Why record a baseline</h2>
+      <p>You cannot recognize abnormal load without a record of normal. When something misbehaves, the first question is what changed. A baseline answers it.</p>
+      <p>This pairs with quotas: measure first, then cap. See <a href="#ops-quotas">Quotas</a>.</p>
+      <div class="callout oss"><strong>Open source:</strong> the metrics named on this page are all open source Vault telemetry.</div>
+    </section>
+
+    <section class="block">
+      <h2>What to record</h2>
+      <p>The docs name a set of load metrics that describe a running Vault. Record them while the system is healthy:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Metric</th><th>What it says</th></tr></thead>
+          <tbody>
+            <tr><td><code>vault.expire.num_leases</code></td><td>Leases eligible for expiry. A climbing count points at a leak.</td></tr>
+            <tr><td><code>vault.token.count</code></td><td>Un-expired, un-revoked tokens in the token store. Also split as <code>vault.token.count.by_auth</code>, <code>.by_policy</code> and <code>.by_ttl</code>. Refreshes every 10 minutes.</td></tr>
+            <tr><td><code>vault.token.creation</code></td><td>Service or batch tokens created.</td></tr>
+            <tr><td><code>vault.core.handle_request</code></td><td>Time to complete a non-login request.</td></tr>
+            <tr><td><code>vault.core.handle_login_request</code></td><td>Time to complete a login request.</td></tr>
+            <tr><td><code>vault.core.in_flight_requests</code></td><td>Requests currently in progress.</td></tr>
+            <tr><td><code>vault.runtime.num_goroutines</code></td><td>A good system load indicator.</td></tr>
+            <tr><td><code>vault.runtime.heap_objects</code></td><td>A good memory pressure indicator.</td></tr>
+            <tr><td><code>vault.runtime.alloc_bytes</code></td><td>Memory allocated.</td></tr>
+            <tr><td><code>vault.runtime.sys_bytes</code></td><td>Memory reserved from the host.</td></tr>
+            <tr><td><code>vault.runtime.gc_pause_ns</code></td><td>Garbage collection pause time.</td></tr>
+            <tr><td><code>vault.core.locked_users</code></td><td>Users currently locked out of Vault. Refreshes every 15 minutes. See <a href="#ops-lockout">User lockout</a>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Documented thresholds</h2>
+      <p>The key-metrics guide gives numbers to alert against:</p>
+      <ul>
+        <li><code>vault.runtime.sys_bytes</code> over 90% of host memory means add memory.</li>
+        <li>Alert when garbage collection pauses exceed 5 seconds per minute.</li>
+        <li>Keep I/O wait below 10%.</li>
+        <li>With Raft, alert when <code>vault.wal_flushready</code> exceeds 500 ms or <code>vault.wal.persistWALs</code> exceeds 1000 ms.</li>
+        <li>Numerous short-lived processes show correlated spikes in token creation and login requests. For that workload this is normal, not an incident.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>Where to read them</h2>
+      <p>Vault exposes these metrics at <code>sys/metrics</code>, and you send them to a telemetry agent such as Prometheus. See <a href="#observability-telemetry">Telemetry &amp; health</a>.</p>
+      <p>Vault keeps metrics in memory for about a minute. History lives in your metrics system, not in Vault.</p>
+    </section>
+
+    <section class="block">
+      <h2>When to re-baseline</h2>
+      <p>A baseline is a snapshot of one steady state, not a permanent property. Record a new one:</p>
+      <ul>
+        <li>After a Vault upgrade. See <a href="#ops-upgrade">Upgrade</a>.</li>
+        <li>After adding mounts or auth methods.</li>
+        <li>When the client base changes.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>Where sizing starts</h2>
+      <p>HashiCorp's Raft reference architecture describes recommended infrastructure for production deployments.</p>
+      <p>The Validated Designs guide frames its hardware recommendations as a starting point to observe and adjust from, not a fixed answer.</p>
+      <p>For performance investigation, the USE method page guides what to measure.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics">Key metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/authn">Auth metrics</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system">Core system metrics</a>, <a href="https://developer.hashicorp.com/vault/tutorials/day-one-raft/raft-reference-architecture">Raft reference architecture</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/installation-guide/vms/detailed-design">Validated Designs detailed design</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tune-server-performance">Tune server performance</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-quotas" aria-labelledby="subtab-ops-quotas" hidden>
