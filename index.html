@@ -3365,7 +3365,92 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-privilege" aria-labelledby="subtab-ops-privilege" hidden>
-    <!-- Filled by the Minimal privileges implementer. -->
+    <div class="callout oss">
+      <strong>Open source:</strong> everything on this page works in open source Vault. Only administrative namespaces need Enterprise.
+    </div>
+
+    <section class="block">
+      <h2>Deny is the default</h2>
+      <p>Vault policies are <strong>deny by default</strong>. An empty policy grants no permission in the system.</p>
+      <p>Every capability a caller has was granted somewhere, so every capability is auditable back to a policy.</p>
+      <p>A policy is an allow-list: it grants capabilities, such as <code>read</code> or <code>write</code>, on paths. A token with no policy can do nothing.</p>
+      <p>How policies attach to tokens, directly or through entities and groups, is covered in <a href="#flow">Identity to access</a>.</p>
+      <p>Two consequences follow from deny-by-default:</p>
+      <ul>
+        <li>A request that fails an ACL check reports <code>permission denied</code>. That message means no policy reachable by the caller grants the path, not that the path is wrong.</li>
+        <li>Adding access is a policy change, never a server change. You grant capabilities by editing policies, not by configuring Vault.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>Policies are code</h2>
+      <p>Treat Vault configuration as code, and use version control to manage policies.</p>
+      <p>Policies in version control survive server rebuilds, survive operator turnover, and review like any other change to access.</p>
+      <p>Write the policy, commit it, apply it with the CLI, and keep the repository as the source of truth. Do not edit policies by hand on a live server and leave them there.</p>
+    </section>
+
+    <section class="block">
+      <h2>Simple and explicit beats clever</h2>
+      <p>The production hardening guide recommends enforcing least privilege.</p>
+      <p>Limit the use of globs, wildcards and templates, and write policies that are as simple and explicit as possible.</p>
+      <p>Know what the glob does before you use it. The glob character is the asterisk (<code>*</code>). It <em>is not a regular expression</em> and is only supported <em>as the last character of the path</em>. It matches a prefix, nothing more.</p>
+      <p>See <a href="#anatomy">Path anatomy</a> for how Vault splits and matches paths.</p>
+      <ul>
+        <li><code>secret/*</code> matches every path under <code>secret/</code>, but not <code>secret</code> itself.</li>
+        <li>A glob in the middle of a path is invalid. Only the trailing character may be <code>*</code>.</li>
+        <li>The plus sign (<code>+</code>) is a wildcard for a single path segment. It limits more than <code>*</code> does.</li>
+        <li>Templates fill identity data into paths. They help when many users share one policy shape; skip them until you need them.</li>
+      </ul>
+      <p>Start narrow. Widen a policy when someone actually hits the denial, and widen it only for the paths that denial names.</p>
+      <p>A denial is information. It tells you which path and capability the caller asked for, so the widening is grounded in a real request.</p>
+    </section>
+
+    <section class="block">
+      <h2>The default policy</h2>
+      <p><code>default</code> is a built-in Vault policy that cannot be removed. Vault attaches it to all tokens unless a supporting auth method excludes it at token creation time.</p>
+      <p>It contains basic self-service functionality, such as the ability for a token to look up data about itself and to use its cubbyhole.</p>
+      <p>That keeps it small on purpose. It grants nothing beyond the token's own affairs.</p>
+      <p>Everything else a token can reach comes from the policies you attach to it.</p>
+      <p>Vault is not prescriptive about the policy's contents. You can modify it to suit your needs, and Vault will never overwrite your modifications.</p>
+      <p>That cuts both ways: do not assume the policy grants only what the docs describe. Read it before you trim it.</p>
+      <p>Two notes for hardening:</p>
+      <ul>
+        <li>Exclude the policy with <code>-no-default-policy</code> or the equivalent API parameter when a token needs nothing beyond its own policy.</li>
+        <li>Trim the policy if your threat model calls for it. Do not assume what it grants; read it first.</li>
+      </ul>
+      <p>The docs do not list the policy's stanzas, so read it on a running server:</p>
+      <pre><code>vault read sys/policy/default</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>When a user leaves</h2>
+      <p>Removing an account in Vault or in your identity provider does not immediately revoke token-based access. Tokens already issued keep working.</p>
+      <p>The production hardening guide gives operators a checklist:</p>
+      <ul>
+        <li><strong>Remove the user from groups.</strong> Group membership decides what policies reach the user through identity. Removing it cuts off new grants.</li>
+        <li><strong>Revoke the user's active leases.</strong> Dynamic credentials such as AWS keys stay valid until their lease ends. Revoke them yourself.</li>
+        <li><strong>Delete the canonical entity.</strong> One caveat: deleting the canonical entity alone is insufficient, because "one is automatically created on successful login if it does not exist." Revoke the credentials as well.</li>
+        <li><strong>Disable auth methods rather than deleting them.</strong> Disabling an auth method immediately revokes all tokens it generated, and the command blocks until every token is revoked.</li>
+      </ul>
+      <p>Prefix revocation takes whole trees of leases. To revoke every AWS access key at once:</p>
+      <pre><code>vault lease revoke -prefix aws/</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>Administration without root</h2>
+      <p>Do daily administration through named, narrow policies instead of a root token. Write the small set of policies your operators need, keep them in version control, and grant only the capabilities each task requires.</p>
+      <p>This is the same discipline as the rest of the page: an allow-list of capabilities on paths, kept simple and explicit.</p>
+      <p>An operator policy that can read and tune one mount stays far narrower than a token that can do anything.</p>
+      <div class="callout ent">
+        <strong>Enterprise/HCP:</strong> administrative namespaces grant access to a predefined subset of privileged system backend endpoints in the Vault API.
+        The hardening guide recommends an administrative namespace for day-to-day admin operations, and using the <code>root</code> namespace only when strictly necessary.
+        See <a href="#ops-root">Dangers of root</a>.
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/policies">Policies</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/disable">auth disable</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-lockout" aria-labelledby="subtab-ops-lockout" hidden>
