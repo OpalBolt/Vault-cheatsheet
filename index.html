@@ -3043,7 +3043,63 @@ vault operator raft autopilot state</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-leases" aria-labelledby="subtab-ops-leases" hidden>
-    <!-- Filled by the Lease time implementer. -->
+    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault.</div>
+
+    <section class="block">
+      <h2>A lease is a deadline</h2>
+      <p>Dynamic secrets and tokens carry a lease. When a lease expires, Vault revokes it automatically — the credential stops working and Vault prevents any further renewals. This page is about choosing that deadline. For the underlying model of dynamic versus static secrets, see <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>The defaults: 32 days</h2>
+      <p>The server config sets two values: <code>default_lease_ttl</code> and <code>max_lease_ttl</code>. Both default to <code>768h</code> (32 days). The default cannot be larger than the max.</p>
+      <pre><code>default_lease_ttl = "768h"
+max_lease_ttl     = "768h"</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>Tune a mount</h2>
+      <p>Set a mount's own default and max with <code>vault secrets tune</code>:</p>
+      <pre><code>vault secrets tune -default-lease-ttl=1h -max-lease-ttl=24h database/</code></pre>
+      <p>Auth mounts tune the same way with <code>vault auth tune</code>.</p>
+      <div class="callout"><strong>Practice note:</strong> a mount's max TTL may be longer <em>or</em> shorter than the server's global max — it overrides it. This surprises people. View a mount's current values with <code>vault read sys/mounts/&lt;path&gt;/tune</code>; pass <code>-1</code> to restore the system defaults.</div>
+    </section>
+
+    <section class="block">
+      <h2>Token TTLs live on roles</h2>
+      <p><code>vault auth tune</code> has no token TTL flags. Token TTLs are set per role, at token creation. For example:</p>
+      <pre><code>vault write auth/approle/role/read-only token_policies="read-only" token_ttl=90d token_max_ttl=120d</code></pre>
+      <p>A value suggested by an auth method may be less than the mount max, but never longer. A requested TTL above the mount max is truncated, with a warning.</p>
+    </section>
+
+    <section class="block">
+      <h2>Which TTL wins</h2>
+      <p>A token's effective max combines three values, and one override:</p>
+      <ul>
+        <li>The system max TTL — 32 days by default.</li>
+        <li>The mount's tuned max TTL. It may override the system value, longer or shorter.</li>
+        <li>A value suggested by the auth method. It may be less than the mount max, but not longer.</li>
+      </ul>
+      <p>An explicit max TTL set on the token is a hard limit over all three. The effective max is recomputed at renewal time from the current values, and renewal cannot push a lease past its max.</p>
+    </section>
+
+    <section class="block">
+      <h2>How long should a lease be</h2>
+      <p>Keep TTLs as short as the use case allows. Vault holds leases in memory until they expire, so long TTLs cost memory and widen the window if a credential leaks.</p>
+      <p>A starting point for dynamic secrets is 24–48h, tuned down per application lifecycle. Short-lived applications get short-lived TTLs. Short TTLs guard against compromise and reduce the need for revocation.</p>
+    </section>
+
+    <section class="block">
+      <h2>KV secrets have no lease</h2>
+      <p>KV backends do not issue leases, though they may return a lease duration. A KV v2 secret's lifetime is instead bounded by versioning rules: <code>max_versions</code> trims old versions, soft delete hides data while keeping it recoverable, and destroy purges the version data for good. See <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Seeing what is out there</h2>
+      <p>Look up one lease — its TTL and expiry time — with <code>vault lease lookup &lt;lease_id&gt;</code>. To browse lease IDs, send a <code>LIST</code> request to <code>sys/leases/lookup/&lt;prefix&gt;/</code>; it returns the keys one level down, so you walk the tree prefix by prefix.</p>
+      <p>For the cluster-wide picture, watch lease-count metrics rather than listing leases. See <a href="#ops-baselines">Usage baselines</a> and <a href="#ops-quotas">Quotas</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/configuration">Configuration</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/secrets/tune">secrets tune</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens">Tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/lease">Leases</a>, <a href="https://developer.hashicorp.com/vault/docs/troubleshoot/tune-lease-ttl">Tune lease TTL</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2">KV v2</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/recommended-patterns">Recommended patterns</a>, <a href="https://developer.hashicorp.com/validated-designs/vault/administration-guide/dynamic-secrets-management">Validated Designs: dynamic secrets</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-baselines" aria-labelledby="subtab-ops-baselines" hidden>
