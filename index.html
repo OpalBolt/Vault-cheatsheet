@@ -32,6 +32,7 @@
     <button class="tab" role="tab" id="tab-commands" aria-controls="view-commands" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">9</span>Commands</button>
     <button class="tab" role="tab" id="tab-replication" aria-controls="view-replication" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">10</span>Resilience</button>
     <button class="tab" role="tab" id="tab-observability" aria-controls="view-observability" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">11</span>Observability</button>
+    <button class="tab" role="tab" id="tab-operations" aria-controls="view-operations" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">12</span>Operations</button>
   </nav>
 </aside>
 
@@ -2854,6 +2855,97 @@ log_rotate_max_files = 30</code></pre>
       <p>Probe each node directly, not only through the load balancer, or a broken node hides behind a healthy pool. Treat 503 as a sealed alert and 429 or 473 as healthy but not active. Use <code>standbyok</code> for pools where any unsealed member is fine. What to alert on is listed in the <a href="#observability-overview">Overview</a>.</p>
       <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry">Telemetry</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/metrics">Metrics API</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/health">Health API</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration">Server configuration</a>.</p>
     </section>
+    </div>
+  </section>
+
+  <section class="panel" role="tabpanel" id="view-operations" aria-labelledby="tab-operations" hidden>
+    <header class="view-head">
+      <h2 class="view-title">Operations &amp; hardening</h2>
+      <p class="lede">The work that starts after <code>vault server -dev</code>: the host Vault runs on, how it moves between versions, how long secrets live, and who may do what.</p>
+    </header>
+
+    <div class="subtabs" role="tablist" aria-label="Operations pages">
+      <button class="subtab" role="tab" id="subtab-ops-overview" aria-controls="subview-ops-overview" aria-selected="true" tabindex="0">Overview</button>
+      <button class="subtab" role="tab" id="subtab-ops-system" aria-controls="subview-ops-system" aria-selected="false" tabindex="-1">System config</button>
+      <button class="subtab" role="tab" id="subtab-ops-upgrade" aria-controls="subview-ops-upgrade" aria-selected="false" tabindex="-1">Upgrade</button>
+      <button class="subtab" role="tab" id="subtab-ops-leases" aria-controls="subview-ops-leases" aria-selected="false" tabindex="-1">Lease time</button>
+      <button class="subtab" role="tab" id="subtab-ops-baselines" aria-controls="subview-ops-baselines" aria-selected="false" tabindex="-1">Usage baselines</button>
+      <button class="subtab" role="tab" id="subtab-ops-quotas" aria-controls="subview-ops-quotas" aria-selected="false" tabindex="-1">Quotas</button>
+      <button class="subtab" role="tab" id="subtab-ops-root" aria-controls="subview-ops-root" aria-selected="false" tabindex="-1">Dangers of root</button>
+      <button class="subtab" role="tab" id="subtab-ops-privilege" aria-controls="subview-ops-privilege" aria-selected="false" tabindex="-1">Minimal privileges</button>
+      <button class="subtab" role="tab" id="subtab-ops-lockout" aria-controls="subview-ops-lockout" aria-selected="false" tabindex="-1">User lockout</button>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-overview" aria-labelledby="subtab-ops-overview">
+    <section class="block">
+      <h2>Beyond dev mode</h2>
+      <p>Dev mode runs in memory, starts unsealed, and prints a root token to your terminal. A real server is different on every one of those points.</p>
+      <p>A real server persists data to disk. It starts sealed, and an operator must unseal it at every start with a quorum of key shares. No root token is handed to you; you generate the initial one once, at initialization, and then you are responsible for it.</p>
+      <p>Real clients change the stakes. Every policy gap, short lease mistake and root-token copy now affects other people's workloads, not only your own terminal. That is what the pages on this tab cover.</p>
+      <p>The local dev flow this cheat sheet starts from is in the <a href="#walkthrough">Walkthrough</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>The eight pages</h2>
+      <ul>
+        <li><strong>System config</strong> — the host under Vault: swap, clocks, TLS, firewall, the service account. See <a href="#ops-system">System config</a>.</li>
+        <li><strong>Upgrade</strong> — moving between Vault versions without lockout or rollback. See <a href="#ops-upgrade">Upgrade</a>.</li>
+        <li><strong>Lease time</strong> — how long secrets and tokens live, and how to choose. See <a href="#ops-leases">Lease time</a>.</li>
+        <li><strong>Usage baselines</strong> — record what normal looks like before you need to know. See <a href="#ops-baselines">Usage baselines</a>.</li>
+        <li><strong>Quotas</strong> — caps that stop runaway clients. See <a href="#ops-quotas">Quotas</a>.</li>
+        <li><strong>Dangers of root</strong> — the Vault root token and the Unix root account. See <a href="#ops-root">Dangers of root</a>.</li>
+        <li><strong>Minimal privileges</strong> — policies that grant only what a caller needs. See <a href="#ops-privilege">Minimal privileges</a>.</li>
+        <li><strong>User lockout</strong> — what repeated failed logins trigger, and how operators get locked out too. See <a href="#ops-lockout">User lockout</a>.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>What to check on a real server</h2>
+      <ul>
+        <li><a href="#ops-system">Swap off and clocks synced</a>.</li>
+        <li><a href="#ops-system">TLS on every hop</a>.</li>
+        <li><a href="#observability-audit">Audit devices enabled</a>.</li>
+        <li><a href="#ops-root">Initial root token revoked</a>.</li>
+        <li><a href="#ops-leases">TTLs kept short</a>.</li>
+        <li><a href="#ops-quotas">Quotas in place</a>.</li>
+        <li><a href="#ops-baselines">A recorded baseline</a>.</li>
+        <li><a href="#ops-upgrade">A current Vault version</a>.</li>
+      </ul>
+      <div class="callout"><strong>Sourcing:</strong> every claim on these pages cites HashiCorp's own docs or tutorials. Each page ends with its sources.</div>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening" rel="noopener">Production hardening</a>.</p>
+    </section>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-system" aria-labelledby="subtab-ops-system" hidden>
+    <!-- Filled by the System config implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-upgrade" aria-labelledby="subtab-ops-upgrade" hidden>
+    <!-- Filled by the Upgrade implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-leases" aria-labelledby="subtab-ops-leases" hidden>
+    <!-- Filled by the Lease time implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-baselines" aria-labelledby="subtab-ops-baselines" hidden>
+    <!-- Filled by the Usage baselines implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-quotas" aria-labelledby="subtab-ops-quotas" hidden>
+    <!-- Filled by the Quotas implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-root" aria-labelledby="subtab-ops-root" hidden>
+    <!-- Filled by the Dangers of root implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-privilege" aria-labelledby="subtab-ops-privilege" hidden>
+    <!-- Filled by the Minimal privileges implementer. -->
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-ops-lockout" aria-labelledby="subtab-ops-lockout" hidden>
+    <!-- Filled by the User lockout implementer. -->
     </div>
   </section>
 
