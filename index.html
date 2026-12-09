@@ -2917,7 +2917,63 @@ log_rotate_max_files = 30</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-system" aria-labelledby="subtab-ops-system" hidden>
-    <!-- Filled by the System config implementer. -->
+    <section class="block">
+      <h2>One host, one job</h2>
+      <p>Vault should be the sole user process on its machine. If another process on the same host is compromised, it can try to reach the Vault process. Prefer bare metal over a virtual machine, and a virtual machine over a container.</p>
+      <p>Run Vault as a dedicated, unprivileged service account. Give that account minimal write privileges: it should not be able to overwrite the Vault binary or any configuration files. Limit what it can write to local storage (such as Integrated Storage) and file audit device logs.</p>
+      <p>Disable SSH and remote desktop on a single-tenant Vault machine. Users reach Vault through its API over the network. For debugging, use a centralized logging and telemetry solution instead of logging in — see <a href="#observability-logs">Server logs</a>. The <a href="#ops-root">Dangers of root</a> page covers why the service account must not be root.</p>
+    </section>
+
+    <section class="block">
+      <h2>Memory discipline</h2>
+      <p>Disable swap so the operating system cannot page sensitive data to disk. Vault encrypts data in transit and at rest, but it must hold sensitive data in memory to function. Disabling swap is even more critical when your deployment uses Integrated Storage.</p>
+      <p>With <code>mlock</code> enabled, Vault disallows swapping memory to disk. Secrets stay in RAM, but an under-provisioned system faces more out-of-memory errors. To let a non-root user run <code>mlock</code>, the binary needs the <code>cap_ipc_lock</code> capability:</p>
+      <pre><code>sudo setcap cap_ipc_lock=+ep $(readlink -f $(which vault))</code></pre>
+      <p>Setting <code>disable_mlock</code> trades this away: the OS can swap memory to disk under pressure, which lowers OOM risk but can put secrets in the swap file. If you disable <code>mlock</code>, encrypt your swap file.</p>
+      <p>Disable core dumps. An attacker who can force a core dump and read the file can reach Vault encryption keys. On Linux, set the resource limit <code>RLIMIT_CORE</code> to 0; in the systemd unit file, set <code>LimitCORE=0</code>.</p>
+      <ul>
+        <li>Give Integrated Storage a separate partition, so Vault consuming all storage degrades gracefully.</li>
+        <li>Review <code>ulimits</code> before production — maximum open files, connections and similar. Default values can be too strict and cause "too many open files" errors.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>Clock sync</h2>
+      <p>Use NTP, or whatever mechanism fits your environment, so all Vault nodes agree on the time. Vault uses the clock to enforce TTLs and set dates in PKI certificates. Significant clock skew between nodes can break a failover.</p>
+    </section>
+
+    <section class="block">
+      <h2>Network</h2>
+      <p>Use TLS in production on every hop, including connections to external storage and any load balancer or reverse proxy in front of Vault. Prefer TLS 1.3 for modern encryption and forward secrecy. Set the HTTP Strict Transport Security header with Vault's custom response headers feature.</p>
+      <p>Firewall traffic in both directions. Restrict incoming traffic to permitted sub-networks, and outgoing traffic to services Vault needs, such as databases and NTP.</p>
+      <p>Cluster traffic between nodes uses mTLS on port 8201. See <a href="#replication-ha">High availability</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Files and config</h2>
+      <ul>
+        <li><strong>Filesystem permissions.</strong> Apply correct permissions to files before you start Vault. This matters most for files with sensitive content.</li>
+        <li><strong>Shell history.</strong> Keep the <code>vault</code> command out of shell history.</li>
+        <li><strong>Standard input.</strong> <code>vault login</code> and <code>vault unseal</code> accept secret values on stdin. Command-line arguments persist in shell history, and other users on the same host can read them.</li>
+        <li><strong>Seal stanza.</strong> Do not store cloud credentials or the HSM PIN in cleartext in the <code>seal</code> stanza. Use environment variables such as <code>VAULT_HSM_PIN</code>.</li>
+        <li><strong>Config merging.</strong> Vault merges configuration files non-deterministically. Inconsistent settings across merged files lead to inconsistent Vault settings, so keep the settings consistent.</li>
+        <li><strong>Templated paths.</strong> Set <code>deny_slash_in_templated_paths = true</code> so templated policy paths with slashes get a permission denied response instead of unintended sub-path access.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>The packaged systemd unit</h2>
+      <p>The service unit file shipped with the official Vault Linux packages sets a number of hardening options by default:</p>
+      <pre><code>ProtectSystem=full
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_SYSLOG CAP_IPC_LOCK
+AmbientCapabilities=CAP_IPC_LOCK
+ProtectHome=read-only
+PrivateDevices=yes
+NoNewPrivileges=yes</code></pre>
+      <p>Mechanisms like SELinux and AppArmor add further layers of security. Vault runs on several operating systems, but Linux is recommended because of these security primitives.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/production-hardening">Production hardening</a>, <a href="https://developer.hashicorp.com/vault/docs/get-vault/install-binary">Install binary</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration">Configuration</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-upgrade" aria-labelledby="subtab-ops-upgrade" hidden>
