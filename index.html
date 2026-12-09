@@ -3172,7 +3172,112 @@ max_lease_ttl     = "768h"</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-quotas" aria-labelledby="subtab-ops-quotas" hidden>
-    <!-- Filled by the Quotas implementer. -->
+    <section class="block">
+      <h2>Why quotas exist</h2>
+      <p>Clients can misbehave. A consistent stream of high-volume API requests can deny service to a Vault node, or to the entire cluster. Quotas are the guardrail: they cap what a client can push through before Vault pushes back.</p>
+      <p>Quotas pair with measurement. Record what normal traffic looks like before you set a limit,
+      so the limit protects instead of blocks. See <a href="#ops-baselines">Usage baselines</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Two caps</h2>
+      <p>Vault has two quota types.
+      <strong>Rate-limit quotas</strong> cap the number of requests in an interval.
+      <strong>Lease-count quotas</strong> cap the number of leases in use at one time.
+      They solve different problems: rate limits guard against request floods, lease counts guard against lease explosions.</p>
+      <div class="callout oss"><strong>Open source:</strong> rate-limit quotas work in open source Vault. The rate limiter applies to each unique client IP on a per-node basis, so rate limit quotas are not replicated. Each node enforces the limit on its own traffic.</div>
+      <div class="callout ent">
+        <strong>Enterprise/HCP:</strong> lease-count quotas, identity-based and collective rate limits with
+        <code>group_by</code> modes, and namespace quotas need Vault Enterprise. Open source Vault has rate-limit quotas only.
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>A rate-limit quota</h2>
+      <p>Create one with <code>vault write sys/quotas/rate-limit/&lt;name&gt;</code>, or through the API at <code>POST /sys/quotas/rate-limit/:name</code>. The API also supports <code>GET</code>, <code>LIST</code> and <code>DELETE</code> on the same path. The endpoint is restricted: it needs a root token or an administrative namespace.</p>
+      <pre><code>vault write sys/quotas/rate-limit/login-flood \
+  rate=100 \
+  interval=1s \
+  block_interval=5m \
+  path=auth/userpass/login/*</code></pre>
+      <p>Parameters:</p>
+      <ul>
+        <li><code>name</code> — the quota's identifier, part of the endpoint path.</li>
+        <li><code>rate</code> — maximum requests allowed per interval. Must be positive.</li>
+        <li><code>interval</code> — the window the rate applies to. Defaults to 1 second.</li>
+        <li><code>block_interval</code> — how long a client is blocked from further requests after it hits the threshold.</li>
+        <li><code>path</code> — blank means the quota is global. May end in a trailing glob <code>*</code>.</li>
+        <li><code>role</code> — restricts the quota to logins against a role on an auth mount with roles.</li>
+        <li><code>inheritable</code> — namespace quotas only. Lets a quota apply to child namespaces. Cannot be <code>true</code> when <code>path</code> does not specify a namespace.</li>
+      </ul>
+      <p>When a client goes over the limit, Vault rejects the request with <strong>HTTP 429 Too Many Requests</strong> until the interval — or the <code>block_interval</code> — passes. Enterprise quotas can also carry <code>group_by</code> and <code>secondary_rate</code> parameters for identity-based limits.</p>
+    </section>
+
+    <section class="block">
+      <h2>Which quota for which problem</h2>
+      <p>Match the quota to the failure you are guarding against:</p>      <ul>
+        <li><strong>A flood of API requests.</strong> A misbehaving application or user can overwhelm system resources and cause denial-of-service on some Vault nodes, or even the entire cluster. A rate-limit quota caps that traffic.</li>
+        <li><strong>A lease explosion.</strong> Short-lived dynamic secrets issued at high volume can pile up leases and destabilize storage. A lease-count quota caps how many leases can be in use at one time.</li>
+      </ul>
+      <p>You can run both at once. They do not compete: one limits requests, the other limits leases.</p>
+
+    </section>
+
+    <section class="block">
+      <h2>How counting works</h2>
+      <p>The rate limiter counts requests per unique client IP address, on a per-node basis. It does not aggregate across nodes, so rate limit quotas are not replicated. A client that spreads its traffic over several nodes gets a fresh budget on each one.</p>
+      <p>Lease-count counting is different: the counters are shared cluster-wide. Every node sees the same lease total, so the limit holds no matter which node issues the lease.</p>
+    </section>
+
+    <section class="block">
+      <h2>Precedence: most specific wins</h2>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Scope</th><th>Beats</th></tr></thead>
+        <tbody>
+          <tr><td>Global (blank path)</td><td>nothing</td></tr>
+          <tr><td>Namespace</td><td>global</td></tr>
+          <tr><td>Mount</td><td>global, namespace</td></tr>
+          <tr><td>Path (longest prefix, trailing glob)</td><td>global, namespace, mount</td></tr>
+          <tr><td>Role</td><td>everything, for matching login requests</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>Only one rate limit quota can exist for any given path.</p>
+      <p>A few paths are exempt by default, because blocking them can lock you out of a broken cluster:
+      <code>sys/generate-recovery-token/*</code>, <code>sys/generate-root/*</code>, <code>sys/health</code>,
+      <code>sys/seal-status</code> and <code>sys/unseal</code>. Override the list with <code>rate_limit_exempt_paths</code>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Lease-count quotas</h2>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> everything in this section needs Vault Enterprise.</div>
+      <p>Create one through <code>sys/quotas/lease-count/:name</code>. The quota must include <code>max_leases</code>, with an optional <code>path</code> that names a namespace or mount.</p>
+      <pre><code>vault write sys/quotas/lease-count/global-leases \
+  max_leases=300000</code></pre>
+      <p>When the number of leases hits <code>max_leases</code>, all lease creation is forbidden cluster-wide — for every client — until an operator raises the limit, or a lease expires or is revoked.</p>
+      <p>Root tokens are exempt. Batch tokens do not count toward the limit, but creating them is blocked anyway. Over-limit requests get HTTP 429.</p>
+      <p>Since Vault 1.16, new Enterprise installs ship with a default global quota of
+      <code>max_leases = 300000</code>. Treat that as a floor to tune, not a law.</p>
+    </section>
+
+    <section class="block">
+      <h2>Seeing and tuning them</h2>
+      <p>Rejected requests are not audit-logged by default. Turn that on when you enforce a quota, so you can see who you are blocking:</p>
+      <pre><code>vault write sys/quotas/config \
+  enable_rate_limit_audit_logging=true \
+  enable_rate_limit_response_headers=true</code></pre>
+      <p><code>enable_rate_limit_response_headers</code> adds quota headers to responses, so clients can see how close they are to the limit.</p>
+      <p>Watch the metric <code>vault.quota.rate_limit.violation</code> to tune your limits. Lease-count quotas report <code>vault.quota.lease_count.counter</code>, <code>vault.quota.lease_count.max</code> and <code>vault.quota.lease_count.violation</code> the same way. A limit that blocks legitimate requests is misconfigured, not strict. Raise it until violations come only from the traffic you meant to stop.</p>
+      <p class="muted">Sources:
+        <a href="https://developer.hashicorp.com/vault/docs/concepts/resource-quotas">Resource quotas</a>,
+        <a href="https://developer.hashicorp.com/vault/api-docs/system/rate-limit-quotas">Rate-limit quota API</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/configuration/create-rate-limit-quota">Create rate limit quota</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/enterprise/lease-count-quotas">Lease-count quotas</a>,
+        <a href="https://developer.hashicorp.com/vault/api-docs/system/lease-count-quotas">Lease-count quota API</a>,
+        <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/key-metrics">Key metrics</a>,
+        <a href="https://developer.hashicorp.com/vault/tutorials/operations/resource-quotas">Protecting Vault with resource quotas</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-root" aria-labelledby="subtab-ops-root" hidden>
