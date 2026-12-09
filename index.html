@@ -3454,7 +3454,53 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-lockout" aria-labelledby="subtab-ops-lockout" hidden>
-    <!-- Filled by the User lockout implementer. -->
+    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, from version 1.13.</div>
+
+    <section class="block">
+      <h2>What lockout does</h2>
+      <p>After repeated failed logins, Vault stops validating that user's credentials for a while and returns permission denied immediately. This defeats automated and targeted password guessing. The feature is enabled by default since Vault 1.13.</p>
+      <p>Lockout is supported only by the userpass, ldap and approle auth methods. Tokens, certificates and other methods do not lock users out.</p>
+    </section>
+
+    <section class="block">
+      <h2>The three numbers</h2>
+      <ul>
+        <li><strong>Lockout threshold.</strong> The number of failed attempts before lockout. Default: 5.</li>
+        <li><strong>Lockout duration.</strong> How long the lock lasts. Default: 15 minutes.</li>
+        <li><strong>Lockout counter reset.</strong> How long without attempts before the counter returns to zero. Default: 15 minutes.</li>
+      </ul>
+      <p>The counter also resets to zero on a successful login. A user who fails twice, logs in once and then starts failing again counts from zero.</p>
+    </section>
+
+    <section class="block">
+      <h2>Configuring it</h2>
+      <p>Set a <code>user_lockout</code> stanza in the config file. Stanzas are named <code>all</code>, or one auth method: <code>userpass</code>, <code>ldap</code> or <code>approle</code>. A specific method's stanza overrides <code>all</code>. Parameters: <code>lockout_threshold</code>, <code>lockout_duration</code>, <code>lockout_counter_reset</code> and <code>disable_lockout</code>.</p>
+      <p>To override lockout for one mount, use auth tune:</p>
+      <pre><code>vault auth tune -user-lockout-threshold=10 -user-lockout-duration=10m userpass/</code></pre>
+      <p>To disable the feature globally, set the <code>VAULT_DISABLE_USER_LOCKOUT</code> environment variable.</p>
+      <p>Precedence, highest first: the <code>VAULT_DISABLE_USER_LOCKOUT</code> environment variable for disabling, then the per-mount auth tune, then the per-method config stanza, then the <code>all</code> stanza, then the defaults.</p>
+    </section>
+
+    <section class="block">
+      <h2>Seeing who is locked out</h2>
+      <p><code>GET /sys/locked-users</code> lists locked users by namespace and mount, with counts. <code>POST /sys/locked-users/:mount_accessor/unlock/:alias-identifier</code> unlocks one user. The unlock call is idempotent: it succeeds even if the user is not currently locked. Both endpoints exist since Vault 1.13.</p>
+      <p>The <code>vault.core.locked_users</code> metric counts locked users and refreshes every 15 minutes. See <a href="#ops-baselines">Usage baselines</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>What lockout tells an attacker</h2>
+      <div class="callout"><strong>Trade-off:</strong> lockout happens early in request processing, so it can leak whether a username exists. An attacker who keeps one username below the threshold and sees different responses for different names learns which names are real. Weigh this when you tune the threshold.</div>
+    </section>
+
+    <section class="block">
+      <h2>The other lockout: you</h2>
+      <p>Operators get locked out too, in a different way. Lose the unseal keys (or the recovery keys with auto-unseal), and nobody can unseal Vault. Regaining a root token needs a quorum of key holders through generate-root. See <a href="#ops-root">Dangers of root</a>.</p>
+      <p>In DR replication, promotion needs operation tokens, and those must be created and stored ahead of a failure. See <a href="#replication-replication">Replication</a>. Break-glass paths are worth writing down and testing before you need them.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/user-lockout">User lockout</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration/user-lockout">User lockout configuration</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/user-lockout">/sys/locked-users API</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system">Core system metrics</a>.</p>
+    </section>
     </div>
   </section>
 
