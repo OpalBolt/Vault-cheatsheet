@@ -1,6 +1,6 @@
 # Vault Cheat Sheet
 
-A learning aid that explains how HashiCorp Vault paths, roles, identities, policies and secrets fit together. Target: Vault Associate-level understanding, starting on a local dev server, with Enterprise/HCP differences marked.
+A learning aid that explains how HashiCorp Vault paths, roles, identities, policies and secrets fit together, and how a real server is run: hardening, upgrades, lease lengths, privileges and lockout. Target: Vault Associate-level understanding, starting on a local dev server, with Enterprise/HCP differences marked.
 
 ## Language
 
@@ -59,6 +59,10 @@ The link between an entity and one login identity in one auth method.
 A named set of rules granting capabilities (read, create, update, delete, list) on paths. Policies are attached to tokens, never to secrets.
 _Avoid_: ACL, permission
 
+**Root token**:
+A token carrying the built-in root policy: it can do anything and may never expire. Made at init, by another root token, or by generate-root.
+_Avoid_: Admin token, master token
+
 ### Roles
 
 **Role**:
@@ -89,6 +93,9 @@ _Avoid_: Reliability, redundancy
 Vault running as an integrated-storage (raft) cluster that elects a leader and fails over when a peer is lost. It covers node loss; site loss needs DR replication.
 _Avoid_: Failover, clustering
 
+**Autopilot**:
+The Raft subsystem that manages cluster membership: it stabilises joining servers, removes dead ones and (Enterprise) walks the cluster to a new Vault version. On by default since Vault 1.7.
+
 ### Watching Vault
 
 **Audit device**:
@@ -102,6 +109,27 @@ _Avoid_: Audit log, application log
 **Telemetry**:
 Vault's built-in metrics stream — counters and gauges per subsystem — exposed at `sys/metrics` for Prometheus or statsd.
 _Avoid_: Monitoring, tracing
+
+**Baseline**:
+A recorded snapshot of a server's normal load metrics, kept so that deviations have something to be measured against.
+_Avoid_: Benchmark, profile
+
+### Guardrails
+
+**Quota**:
+A named rule that caps a resource: requests per interval or leases in use. The most specific quota matching a request applies.
+_Avoid_: Limit, throttle
+
+**Rate-limit quota**:
+A quota that caps requests on a path, namespace or the whole server. Included in open source Vault.
+_Avoid_: Rate limit, request limit
+
+**Lease-count quota**:
+A quota that caps leases in use at once. Vault Enterprise only.
+
+**User lockout**:
+Vault's pause on credential checks for one user after repeated failed logins. On by default for userpass, ldap and approle.
+_Avoid_: Account lock, brute-force protection
 
 ### Enterprise/HCP only
 
