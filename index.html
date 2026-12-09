@@ -2977,7 +2977,69 @@ NoNewPrivileges=yes</code></pre>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-upgrade" aria-labelledby="subtab-ops-upgrade" hidden>
-    <!-- Filled by the Upgrade implementer. -->
+    <section class="block">
+      <h2>Why upgrade often</h2>
+      <p>Vault is actively developed, and you should upgrade it often to pick up security fixes. Fix releases carry security patches and bug fixes. HashiCorp strongly recommends upgrading to the latest fix release for supported major releases as soon as possible.</p>
+      <p>Keep a frequent upgrade cadence. Watch the release announcements and read the changelog for each version you move to.</p>
+    </section>
+
+    <div class="callout oss"><strong>Open source:</strong> everything on this page works in open source Vault, except the two Enterprise boxes marked below.</div>
+
+    <section class="block">
+      <h2>One server</h2>
+      <p>For a single instance, upgrade in place:</p>
+      <ol>
+        <li>Back up your data and your configuration.</li>
+        <li>Stop the Vault service.</li>
+        <li>Install the new binary.</li>
+        <li>Start the service, unseal, and verify.</li>
+      </ol>
+      <pre><code>vault status | grep Version</code></pre>
+    </section>
+
+    <section class="block">
+      <h2>A cluster: standbys first</h2>
+      <p>In a high-availability cluster, upgrade each standby first. On every standby node: shut Vault down properly, then replace the binary with the new version.</p>
+      <p>Then shut down the active node and replace its binary. The upgrade is not complete until one of the upgraded standby nodes takes over active duty — internal upgrade tasks run when a new-version node becomes active.</p>
+      <ul>
+        <li>Never fail over from a newer version of Vault to an older version.</li>
+        <li>Never issue a step-down at any time during the upgrade.</li>
+      </ul>
+      <p>See <a href="#replication-ha">High availability</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>How far can you jump</h2>
+      <p>The docs say large jumps are supported — their example is 1.3.10 to 1.7.x. There is no one-minor-at-a-time rule.</p>
+      <p>The real requirement: read the upgrade notes of every version in between.</p>
+    </section>
+
+    <section class="block">
+      <h2>Raft and Autopilot</h2>
+      <p>If you run Vault 1.11 or later with Integrated Storage, let Autopilot perform the upgrade. The docs call this easier and less prone to human error than the manual HA procedure above. The manual procedure still applies to external storage backends such as Consul.</p>
+      <p>Autopilot itself is open source since Vault 1.7 and on by default. It handles server stabilization, dead-server cleanup and the state API. Dead-server cleanup is off by default.</p>
+      <pre><code>vault operator raft autopilot get-config</code></pre>
+      <p>The same command group has <code>set-config</code> to change settings and <code>state</code> to read the current state.</p>
+      <div class="callout ent"><strong>Enterprise/HCP:</strong> automated upgrades are Enterprise, since Vault 1.11. Add new-version nodes to the cluster. Once they equal or outnumber the old-version nodes, Autopilot promotes the new nodes to voters, demotes the old ones, and transfers leadership. You then remove the old nodes. The target version comes from the <code>autopilot_upgrade_version</code> storage config key, or from built-in version detection.</div>
+    </section>
+
+    <section class="block">
+      <h2>The immutable pattern</h2>
+      <p>Bring up new servers running the new version, attached to the same storage, and let them take over. Then retire the old servers. This removes the need for remote access and upgrade orchestration on running nodes.</p>
+    </section>
+
+    <div class="callout ent"><strong>Enterprise/HCP:</strong> with Enterprise replication, upgrade the secondaries first and verify each one. Leaf clusters with no downstreams go first; the primary goes last. It is never safe to replicate from a newer version of Vault to an older one. See <a href="#replication-replication">Replication</a>.</div>
+
+    <section class="block">
+      <h2>Versions, before and after</h2>
+      <p>Check versions before and after an upgrade:</p>
+      <pre><code>vault status | grep Version
+vault operator raft list-peers
+vault operator raft autopilot state</code></pre>
+      <p><code>list-peers</code> shows details for every server in the Raft cluster. <code>autopilot state</code> lists each server's version.</p>
+      <p>After an upgrade, record the load baseline again — the new version may behave differently under the same traffic. See <a href="#ops-baselines">Usage baselines</a>.</p>
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/upgrade">Upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/vault-ha-upgrade">Vault HA upgrade</a>, <a href="https://developer.hashicorp.com/vault/docs/upgrade/replicated-deployment">Replicated deployment</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/integrated-storage/autopilot">Autopilot</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/automated-upgrades">Automated upgrades</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/operator/raft">Raft commands</a>, <a href="https://developer.hashicorp.com/vault/docs/enterprise/release-cadence">Release cadence</a>.</p>
+    </section>
     </div>
 
     <div class="subview" role="tabpanel" id="subview-ops-leases" aria-labelledby="subtab-ops-leases" hidden>
