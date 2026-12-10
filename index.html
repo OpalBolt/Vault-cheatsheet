@@ -3750,7 +3750,96 @@ vault lease revoke -prefix database/creds/read-only</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-pki" aria-labelledby="subtab-eng-pki" hidden>
-    <!-- eng:pki -->
+    <section class="block">
+      <h2>PKI</h2>
+      <div class="callout oss"><strong>Open source:</strong> the PKI secrets engine is built into open source Vault. Root and intermediate CAs, roles, issuance, signing, revocation and the CRL are all in the Community edition — HashiCorp's editions table lists "Dynamic secrets engines" as a Community feature, and the PKI docs put no Enterprise badge on the mount itself. What does need Enterprise: managed keys (a KMS or HSM holds the CA key, since 1.10), the EST, CMPv2 and SCEP issuance protocols, the external policy service (CIEPS), the separate PKI External CA engine, the wrapped CA key export and import used to migrate an existing CA (a root generated with <code>type=exported</code> still hands you the key), and the unified CRL across performance replicas. ACME is the one people guess wrong about: it is in open source Vault since 1.14. A <code>vault server -dev</code> runs the whole walkthrough below, and PKI needs no external infrastructure to do it.</div>
+      <p>PKI is a certificate authority that lives inside Vault. You give it a root or intermediate CA key, then services ask Vault for a certificate and Vault mints one on the spot: it generates the private key, signs the certificate, and returns both in a single response. No CSR round trip, no waiting for someone to approve a signing request.</p>
+      <p>The CA private key stays in Vault. The engine signs with it, and a client only ever sees the leaf certificate and its own key.</p>
+      <pre><code>vault secrets enable pki
+vault secrets tune -max-lease-ttl=87600h pki</code></pre>
+      <p>Key paths under the mount:</p>
+      <ul>
+        <li><code>pki/root/generate/internal</code> — create a self-signed root CA; the key is never returned.</li>
+        <li><code>pki/intermediate/generate/internal</code> — create an intermediate key, return its CSR.</li>
+        <li><code>pki/root/sign-intermediate</code> — sign that CSR with the root.</li>
+        <li><code>pki/intermediate/set-signed</code> — import the signed intermediate back.</li>
+        <li><code>pki/config/urls</code> — the issuing-certificate and CRL URLs written into each certificate.</li>
+        <li><code>pki/roles/&lt;name&gt;</code> — the issuance policy: names, TTLs, key type.</li>
+        <li><code>pki/issue/&lt;role&gt;</code> — mint a key and certificate. <code>pki/sign/&lt;role&gt;</code> signs a CSR you supply instead.</li>
+        <li><code>pki/revoke</code>, <code>pki/cert/crl</code>, <code>pki/crl/pem</code> — revocation, and the CRL it feeds.</li>
+        <li><code>pki/tidy</code> — clear expired certificates and revocations out of storage.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>A root CA, a role, then a certificate. Run this against a dev server:</p>
+      <pre><code>vault write pki/root/generate/internal common_name=example.com ttl=87600h
+vault write pki/config/urls \
+    issuing_certificates="$VAULT_ADDR/v1/pki/ca" \
+    crl_distribution_points="$VAULT_ADDR/v1/pki/crl"
+vault write pki/roles/web \
+    allowed_domains=example.com \
+    allow_subdomains=true \
+    max_ttl=720h</code></pre>
+      <p>The role holds the guard rails. <code>allowed_domains</code> lists the names this role may sign, <code>allow_subdomains=true</code> widens that to names under <code>example.com</code>, <code>ttl</code> is the default lifetime and <code>max_ttl</code> the ceiling a caller cannot talk past — the mount's own max TTL caps it again. Set <code>allow_any_name=true</code> instead and any token that can write the role can mint a certificate for any domain — that is an open CA.</p>
+      <p>Ask for a certificate:</p>
+      <pre><code>vault write pki/issue/web common_name=www.example.com ttl=24h
+
+Key                Value
+---                -----
+certificate        -----BEGIN CERTIFICATE-----...
+issuing_ca         -----BEGIN CERTIFICATE-----...
+private_key        -----BEGIN RSA PRIVATE KEY-----...
+private_key_type   rsa
+serial_number      1d:2e:c6:06:45:18:60:0e:23:d6:c5:17:43:c0:fe:46:ed:d1:50:be</code></pre>
+      <p>The response carries everything a client needs: the leaf certificate, the CA certificate to chain to, and a fresh private key. <code>pki/issue</code> generates the key; use <code>pki/sign/&lt;role&gt;</code> with <code>csr=@file.csr</code> when the client made its own key and you must not see it.</p>
+      <p>Certificates are not leases by default. The role's <code>generate_lease</code> is <code>false</code>, so Vault records the certificate and its serial but starts no lease and revokes nothing when the TTL runs out — the certificate simply expires. To rotate, issue again with the same name; the old certificate stays valid until its own expiry unless you revoke it. Set <code>generate_lease=true</code> if you want each certificate tracked as a lease you can end with <code>vault lease revoke</code>.</p>
+      <p>Revoke by serial, then read the CRL:</p>
+      <pre><code>vault write pki/revoke serial_number=&lt;serial-number&gt;
+vault read pki/cert/crl
+curl -s "$VAULT_ADDR/v1/pki/crl/pem" | openssl crl -noout -text</code></pre>
+      <p>The CRL and CA certificate are unauthenticated endpoints. Their DER and PEM variants are raw bytes, so <code>vault read</code> needs <code>-format=raw</code> for those, or use <code>curl</code> as above; <code>pki/cert/crl</code> is the JSON path. <code>vault lease revoke &lt;lease_id&gt;</code> works too, but only for certificates issued with <code>generate_lease=true</code>. If you set <code>no_store=true</code> on the role, the certificate is not written to Vault at all, so you cannot enumerate it — since 1.12 you can still revoke it by passing the PEM in <code>certificate=@cert.pem</code>.</p>
+      <p>Run <code>vault write pki/tidy tidy_cert_store=true tidy_revoked_certs=true</code> so storage and CRLs do not grow forever. It runs in the background and reports progress at <code>pki/tidy-status</code>; <code>pki/config/auto-tidy</code> runs it on a schedule for you.</p>
+    </section>
+
+    <section class="block">
+      <h2>Intermediates and rotation</h2>
+      <p>The safer layout keeps the root offline and has Vault run an intermediate: one mount for the root that signs almost nothing, one for the intermediate that issues everything.</p>
+      <pre><code>vault secrets enable -path=pki_int pki
+vault secrets tune -max-lease-ttl=43800h pki_int
+vault write -format=json pki_int/intermediate/generate/internal \
+    common_name="example.com Intermediate Authority" | jq -r .data.csr > int.csr
+vault write -format=json pki/root/sign-intermediate csr=@int.csr \
+    format=pem_bundle ttl=43800h | jq -r .data.certificate > int.pem
+vault write pki_int/intermediate/set-signed certificate=@int.pem</code></pre>
+      <p>Point roles and issue calls at <code>pki_int/</code> from then on. If the intermediate key is compromised you revoke one link in the chain, not the trust anchor.</p>
+      <p>Since 1.11 a single mount can hold several issuers, so rotating the root stops being a flag day. Add a new root next to the old one, ship the new certificate to clients, switch issuance, then retire the old issuer.</p>
+      <pre><code>vault write pki/root/rotate/internal common_name=example.com issuer_name=root-2024
+vault list pki/issuers/
+vault list pki/certs</code></pre>
+      <p>The new root signs everything from then on, certificates from the old root stay valid, and you switch clients over one at a time. That is the whole point of multi-issuer.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>The usual process produces the opposite of what you want: a certificate signed once, for a year, copied to a load balancer, a container and three laptops, with the private key in a repo somewhere and a renewal reminder nobody owns. It is long-lived because renewal is painful, and renewal is painful because it is long-lived and manual.</p>
+      <p>PKI puts issuance in one place and makes it cheap:</p>
+      <ul>
+        <li><strong>Short-lived by default.</strong> A 24-hour certificate that leaks is a 24-hour problem, and short lifetimes keep the CRL small enough to stay useful.</li>
+        <li><strong>One certificate per instance.</strong> Each replica gets its own key and name, so revocation kills one instance instead of a credential shared by the fleet.</li>
+        <li><strong>No key at rest.</strong> Fetch at startup, keep it in memory, discard at shutdown. The private key is generated inside the request that needs it.</li>
+        <li><strong>Names under policy.</strong> A role decides which domains and TTLs a token may request, so a stolen token cannot mint <code>bank.example.com</code> when the role covers <code>dev.example.com</code>.</li>
+        <li><strong>Rotation without a ceremony.</strong> Issuing again with the same name is the rotation, and multiple issuers cover rotating the CA itself.</li>
+        <li><strong>An audit trail.</strong> Each certificate maps to a token, a role and a request in the audit log.</li>
+      </ul>
+      <p>Know the limits. Vault is not a public CA: browsers do not trust it, so this is for internal services, mTLS, and anything whose clients you can configure. A root kept in Vault is as safe as the mount's policies and the seal, which is why the intermediate layout above is the recommended one. And issuance stops when Vault is sealed or down, so clients need a cached certificate that outlives a short outage.</p>
+      <p>A token needs <code>create</code> on <code>pki/issue/&lt;role&gt;</code> to get a certificate and nothing else, so issuance can be granted without granting anything on <code>pki/roles/</code> or <code>pki/root/</code>. For what a lease means when there is one, see <a href="#ops-leases">Lease time</a>; for how mounts and policies fit together, see <a href="#mounts">Mount map</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/pki" rel="noopener">PKI secrets engine</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/pki/setup" rel="noopener">PKI setup and usage</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/pki" rel="noopener">PKI secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/secrets-management/pki-engine" rel="noopener">Build your own certificate authority</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-aws" aria-labelledby="subtab-eng-aws" hidden>
     <section class="block">
