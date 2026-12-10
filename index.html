@@ -4219,7 +4219,85 @@ vault write gcp/impersonated-account/ops \
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-azure" aria-labelledby="subtab-eng-azure" hidden>
-    <!-- eng:azure -->
+    <section class="block">
+      <h2>Azure</h2>
+      <div class="callout oss"><strong>Open source:</strong> the Azure secrets engine is built into open source Vault. It is written as a separate plugin, but every Vault release bundles it, and its README says it "is currently built into Vault". The engine's docs page carries no page-level Enterprise marker, and the editions table lists dynamic secrets engines as a Community feature. Four things on that page are badged Enterprise: <strong>static roles</strong> (<code>azure/static-roles/&lt;name&gt;</code> and <code>azure/static-creds/&lt;name&gt;</code>, which rotate one existing service principal's password instead of minting a principal per lease), <strong>access tokens</strong> (<code>azure/static-creds/&lt;name&gt;/token</code>, an OAuth2 bearer token minted from a static role), <strong>schedule-based credential rotation</strong> (the <code>rotation_period</code>, <code>rotation_schedule</code>, <code>rotation_window</code> and <code>disable_automated_rotation</code> fields on <code>azure/config</code>), and <strong>plugin workload identity federation</strong> (<code>identity_token_audience</code> and <code>identity_token_ttl</code>). One UI step, "set the access type" in the plugin configuration screen, carries an inline Enterprise badge. The bundled open source plugin registers only <code>config</code>, <code>roles/</code>, <code>creds/</code> and <code>rotate-root</code>, so the static-role paths do not exist there, and the badged config fields are rejected. A <code>vault server -dev</code> enables the engine and stores a config, but it has no tenant or subscription to issue credentials against.</div>
+      <p>The Azure secrets engine mints Azure Active Directory — now Microsoft Entra ID — service principals on demand. A client reads a role's creds path, Vault creates an app registration and service principal in your tenant, assigns the Azure roles and groups the Vault role names, and returns the new <code>client_id</code> and <code>client_secret</code> under a lease. When the lease ends, Vault deletes the service principal, so the credential stops working instead of outliving the job that used it.</p>
+      <p>Point a role at an existing service principal instead and Vault creates no principals: each read adds a fresh password to that one application and hands it out under a lease, deleting the password at expiry.</p>
+      <pre><code>vault secrets enable azure
+vault secrets enable -path=azure-prod azure</code></pre>
+      <p>Paths under the default mount:</p>
+      <ul>
+        <li><code>azure/config</code> — the tenant, the subscription, and the identity Vault itself uses to call Azure.</li>
+        <li><code>azure/roles/&lt;name&gt;</code> — either <code>application_object_id</code> or a list of <code>azure_roles</code>, plus optional <code>azure_groups</code> and TTLs.</li>
+        <li><code>azure/creds/&lt;name&gt;</code> — read it for a new <code>client_id</code> and <code>client_secret</code> with a lease.</li>
+        <li><code>azure/rotate-root</code> — swap the client secret in <code>config</code> for one only Vault knows.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Configure the identity Vault acts as first. It needs enough access to create app registrations and assign roles: the Microsoft Graph application permissions <code>Application.ReadWrite.OwnedBy</code> and <code>GroupMember.ReadWrite.All</code>, plus the <code>User Access Administrator</code> role at subscription scope. Take <code>Application.ReadWrite.All</code> instead of <code>Application.ReadWrite.OwnedBy</code> if you will rotate the root credential or add passwords to an existing principal. Use a dedicated app registration, not a person's account.</p>
+      <pre><code>vault write azure/config \
+    subscription_id=00000000-0000-0000-... \
+    tenant_id=00000000-0000-0000-... \
+    client_id=11111111-1111-1111-... \
+    client_secret=abc8Q~xRt...</code></pre>
+      <p><code>AZURE_SUBSCRIPTION_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code> and <code>AZURE_CLIENT_SECRET</code> work too, and they win over anything written through the API. On an Azure VM with managed identity you can leave out <code>client_id</code> and <code>client_secret</code> and keep only the tenant and subscription.</p>
+      <p>A role says what the new principal may do. Every entry in <code>azure_roles</code> needs a <code>scope</code>; <code>role_name</code> is a convenience and <code>role_id</code> is what Vault acts on, so each named role must already exist in Azure when you write the role. Groups work the same way, by <code>group_name</code> or <code>object_id</code>.</p>
+      <pre><code>vault write azure/roles/web-reader \
+    ttl=1h \
+    max_ttl=24h \
+    azure_roles=-&lt;&lt;EOF
+[
+  {
+    "role_name": "Reader",
+    "scope": "/subscriptions/00000000-0000-0000-.../resourceGroups/website"
+  }
+]
+EOF</code></pre>
+      <p>For an existing principal, give the role its Application <strong>Object</strong> ID — not the Application ID — and drop <code>azure_roles</code>. The docs call this out because the portal shows both.</p>
+      <pre><code>vault write azure/roles/legacy-app \
+    application_object_id=22222222-2222-2222-... \
+    ttl=1h</code></pre>
+      <p>Then read credentials. Every read returns a new credential with its own lease:</p>
+      <pre><code>vault read azure/creds/web-reader
+
+Key                Value
+---                -----
+lease_id           azure/creds/web-reader/1afd0969-ad23-73e2-f974-962f7ac1c2b4
+lease_duration     1h
+lease_renewable    true
+client_id          408bf248-dd4e-4be5-...
+client_secret      ad06228a-2db9-4e0a-...</code></pre>
+      <p>Revoking the lease is what removes access. Vault deletes the principal it created, or the password it added, right then; Azure-side expiry dates are not what ends the credential.</p>
+      <pre><code>vault lease revoke azure/creds/web-reader/&lt;lease_id&gt;
+vault lease revoke -prefix azure/creds/web-reader</code></pre>
+      <p>Four behaviours from the docs are worth knowing before you scale this. Issuing takes time, because Vault creates the application and makes the role assignments: tens of seconds, over a minute in bad cases. Azure roles are assigned once, when the principal is created, so editing <code>azure_roles</code> does not change principals already issued and does not apply on lease renew either. A role whose Azure role was deleted fails to issue at all, since Vault only returns a credential after every assignment succeeds. And dynamic applications are named with a <code>vault-</code> prefix, while the key ID of every password Vault adds to an existing principal starts with <code>ffffff</code> — that is how you find them with <code>az</code> or in the portal.</p>
+      <p>Two smaller levers: <code>permanently_delete=true</code> removes the application for good at expiry instead of leaving it restorable for 30 days, which keeps it out of the tenant's object quota; <code>explicit_max_ttl</code> caps the principal's own lifetime in Azure, so even a renewed lease cannot keep it alive past that.</p>
+      <p>Rotate the root credential once the engine runs in production, so the secret in <code>azure/config</code> exists only inside Vault. There can be a short window of failed calls while Azure propagates the new password:</p>
+      <pre><code>vault write -f azure/rotate-root</code></pre>
+      <p>Enterprise builds add static roles on top: one Vault role maps to one Azure application, every read returns the same client secret, and <code>vault write -f azure/rotate-role/&lt;name&gt;</code> replaces it in Azure. Vault 2.2 or later adds an access-token variant for them, <code>azure/static-creds/&lt;name&gt;/token</code>, which spends the stored client secret to return an OAuth2 bearer token; it creates no lease, and Azure expires the token on its own schedule — about an hour by default.</p>
+      <p>On a dev server, <code>vault secrets enable azure</code> and the <code>azure/config</code> write both succeed — the config write only checks the field combinations and saves them, it never calls Azure. Everything past that needs a real tenant and subscription, so <code>azure/creds/</code> fails there.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>A service principal secret in KV is the same secret forever: copied into pipeline variables, image builds and .env files, shared by every environment that needs it, and untraceable once it leaks. This engine replaces it with a principal that exists for one lease and belongs to one caller.</p>
+      <ul>
+        <li><strong>No long-lived principal secret anywhere.</strong> The application asks Vault, gets a client id and secret with a TTL, and the principal is deleted when the lease ends.</li>
+        <li><strong>One identity per consumer.</strong> Each lease is a separate application and service principal, so Entra ID sign-in logs and the Vault audit log name the same caller. The tutorial's demo makes the point: read the role twice, get two different credentials.</li>
+        <li><strong>Permissions are configuration, not clicks.</strong> The Azure roles, scopes and groups a workload receives are fields on a Vault role, reviewed and versioned like any other config, instead of a principal someone built by hand in the portal.</li>
+        <li><strong>Revocation is one call.</strong> <code>vault lease revoke -prefix azure/creds/&lt;role&gt;</code> deletes every principal that role issued, which is the cloud version of dropping a database user.</li>
+        <li><strong>The blast radius is a TTL.</strong> A secret that leaks from a one-hour lease is worth one hour of one narrow role.</li>
+      </ul>
+      <p>What it does not fix: the engine keeps a long-lived, highly privileged credential of its own in <code>azure/config</code>. Treat that app registration as production infrastructure — rotate it, scope it, alert on it — or move to plugin workload identity federation on Enterprise so there is no static secret at all. Roles that target an existing service principal share one identity, so Azure cannot tell clients apart and a permission change hits every consumer at once; they also count against Azure's cap on passwords per application object, which a short TTL keeps in check.</p>
+      <p>For the lease model behind this, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/azure" rel="noopener">Azure secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/azure" rel="noopener">Azure secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/secrets-management/azure-secrets" rel="noopener">Generate cloud provider credentials with Vault</a>, <a href="https://developer.hashicorp.com/vault/tutorials/get-started/available-editions" rel="noopener">Available Vault editions</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-transform" aria-labelledby="subtab-eng-transform" hidden>
     <!-- eng:transform -->
