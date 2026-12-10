@@ -3526,7 +3526,89 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     </div>
 
     <div class="subview" role="tabpanel" id="subview-eng-kv" aria-labelledby="subtab-eng-kv">
-    <!-- eng:kv -->
+    <section class="block">
+      <h2>KV</h2>
+      <div class="callout oss"><strong>Open source:</strong> the KV engine is built into open source Vault and needs no paid edition. Versioning, soft delete, metadata and check-and-set are all in it; none of them needs Vault Enterprise or HCP Vault Dedicated. A dev server already starts with KV v2 mounted at <code>secret/</code>, so you can use it before you enable anything.</div>
+      <p>KV is a generic key-value store for static secrets: passwords, API keys, tokens, connection strings, certificates in PEM form. A person or another system supplies the value, Vault stores it unchanged in its encrypted physical storage, and a client reads it back later. Nothing is generated and nothing rotates on its own.</p>
+      <p>The same engine runs in two modes. Version 1 stores the latest value for a key and overwrites it on every write. Version 2 keeps a configurable number of versions per key, with a metadata record for each one, soft delete, and check-and-set writes.</p>
+      <pre><code>vault secrets enable -path=kv -version=2 kv    # KV v2 at kv/
+vault secrets enable -path=kv1 -version=1 kv   # KV v1 at kv1/</code></pre>
+      <p>The mount path is yours to choose, and each mount is isolated. A dev server uses <code>secret/</code> and runs v2; add <code>-dev-kv-v1</code> to <code>vault server -dev</code> if you want the version 1 behaviour. You can also name the v2 plugin type directly: <code>vault secrets enable -path=kv kv-v2</code>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Two modes, two path shapes</h2>
+      <p>Version 1 keeps one entry per path, at <code>&lt;mount&gt;/&lt;name&gt;</code>:</p>
+      <pre><code>vault kv put -mount=kv1 my-secret my-value=s3cr3t
+vault kv get -mount=kv1 my-secret
+vault kv list -mount=kv1</code></pre>
+      <p>Version 2 adds a segment to the path. The values live under <code>data/</code>, the key's settings and version list under <code>metadata/</code>, and the delete and destroy operations have segments of their own:</p>
+      <pre><code>&lt;mount&gt;/data/&lt;name&gt;        values, latest or by version
+&lt;mount&gt;/metadata/&lt;name&gt;    max_versions, cas_required, version list
+&lt;mount&gt;/delete/&lt;name&gt;      soft delete
+&lt;mount&gt;/undelete/&lt;name&gt;    restore
+&lt;mount&gt;/destroy/&lt;name&gt;     purge version data
+&lt;mount&gt;/config            mount-wide defaults</code></pre>
+      <p>The CLI inserts the segment for you. <code>vault kv put -mount=secret app password=s3cret</code> calls <code>secret/data/app</code>, and <code>vault kv list -mount=secret</code> calls <code>secret/metadata/</code>. Pass the raw path by hand and you must add it yourself; the CLI prints the full path it used, so you can check. The command-to-path mapping is in the <a href="#commands">Commands</a> tab, under <code>kv</code>.</p>
+      <p>Policies see the full path, so reading values, reading the key's settings and destroying data are three separate grants:</p>
+      <pre><code>path "secret/data/app" {
+  capabilities = ["read"]
+}
+
+path "secret/metadata/app" {
+  capabilities = ["read", "list"]
+}</code></pre>
+      <p>The reverse trip matters too. To upgrade a v1 mount to v2, rewrite every ACL from <code>&lt;mount&gt;/&lt;name&gt;</code> to <code>&lt;mount&gt;/data/&lt;name&gt;</code> first, then run <code>vault kv enable-versioning &lt;mount&gt;/</code>. Clients cannot read the mount while the upgrade runs.</p>
+    </section>
+
+    <section class="block">
+      <h2>Versions, delete, destroy</h2>
+      <p>On v2, every write creates a new version. The old values stay, and you can read them by number:</p>
+      <pre><code>vault kv put -mount=secret app password=s3cret      # version 1
+vault kv put -mount=secret app password=r0tated     # version 2
+vault kv patch -mount=secret app owner=team-a       # merge, keep password
+vault kv get -mount=secret -version=1 app
+vault kv delete -mount=secret -versions=1 app
+vault kv undelete -mount=secret -versions=1 app
+vault kv destroy -mount=secret -versions=1 app
+vault kv rollback -mount=secret -version=2 app
+vault kv metadata get -mount=secret app</code></pre>
+      <p>The two removal commands are not the same. <code>delete</code> marks a version as deleted: normal reads stop returning it, but the data stays and anyone allowed to <code>undelete</code> can bring it back. <code>destroy</code> purges that version's data. <code>metadata delete</code> removes the key entirely — every version plus the metadata record.</p>
+      <p><code>rollback</code> reads an old version and writes it as a new one, so the history grows rather than rewinding. <code>patch</code> merges keys into the latest version instead of replacing the whole entry, which is what a naive <code>put</code> does.</p>
+      <p>Two habits keep v2 honest. First, only the values are encrypted — path and key names are not, so do not put a password in the path. Second, give clients <code>read</code> on <code>data/</code> and keep <code>destroy</code> and <code>metadata</code> for operators who need them.</p>
+    </section>
+
+    <section class="block">
+      <h2>Keeping the history bounded</h2>
+      <p>A v2 mount keeps 10 versions per key by default. Set the count per mount, or per key when one secret deserves a different rule. Once a key has more versions than allowed, the oldest is permanently deleted:</p>
+      <pre><code>vault write secret/config max_versions=5 cas_required=false delete_version_after=0s
+vault kv metadata put -mount=secret -max-versions=3 app</code></pre>
+      <p><code>delete_version_after</code> is the other bound: give it a duration and new versions get an expiry, after which they read as deleted. It applies to versions written from then on, not to the ones already stored.</p>
+      <p>Check-and-set protects against lost writes. Pass the version you expect to overwrite:</p>
+      <pre><code>vault kv get -mount=secret app                     # says version 2
+vault kv put -mount=secret -cas=2 app password=new</code></pre>
+      <p>If the key is still at version 2, the write lands as version 3. If someone wrote in between, Vault refuses the write instead of silently dropping their value — re-read and retry. <code>cas=0</code> only writes when the key does not exist yet, which gives you create-only semantics. Set <code>cas_required=true</code> on the mount or a key and every write must carry the parameter.</p>
+      <p>A config write replaces the whole config, so pass every field you want to keep. Values live until someone writes, destroys or expires them: KV issues no lease, and the <code>ttl</code> key that v1 accepts is advisory only. Lease thinking belongs on <a href="#ops-leases">Lease time</a>.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>Without it, the same secret sits in a dozen places: a <code>.env</code> file on a laptop, a CI variable, a Helm value, a wiki page, a shell history line, a container image. It gets copied faster than it gets rotated, and nobody can say who read it.</p>
+      <p>KV makes one copy authoritative:</p>
+      <ul>
+        <li><strong>One gate.</strong> Every read is a request with a token and a policy, so you decide per key and per caller — not per file permission on a shared drive.</li>
+        <li><strong>One trail.</strong> Requests pass through Vault's audit devices, so there is a record of who read which path and when, once an audit device is enabled.</li>
+        <li><strong>One place to rotate.</strong> Change the value once and every client picks it up on its next read. Nothing to redistribute.</li>
+        <li><strong>Mistakes you can undo.</strong> v2 keeps the previous versions and lets you read or roll one back, so a bad deploy that clobbers a credential costs minutes, not an incident.</li>
+        <li><strong>Writers that do not clobber.</strong> <code>cas</code> turns silent last-write-wins into a visible conflict, which matters as soon as two pipelines write the same path.</li>
+        <li><strong>Clean removal.</strong> <code>destroy</code> and <code>metadata delete</code> end a secret's life on purpose; a soft delete only hides it.</li>
+      </ul>
+      <p>Be clear about the limit: KV stores a secret, it does not manage it. There is no generation, no lease and no automatic rotation. A database password in KV stays valid until a human changes it. When the credential must be created and revoked for each consumer, use a dynamic engine — <a href="#compare">Static vs dynamic</a> draws that line. For isolation between teams and the mount model, see <a href="#mounts">Mount map</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/kv" rel="noopener">KV secrets engine</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v1" rel="noopener">KV v1</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2" rel="noopener">KV v2 API</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/dev-server" rel="noopener">Dev server mode</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-cubbyhole" aria-labelledby="subtab-eng-cubbyhole" hidden>
     <section class="block">
