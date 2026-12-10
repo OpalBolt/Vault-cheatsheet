@@ -4126,7 +4126,97 @@ PasswordAuthentication no</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-gcp" aria-labelledby="subtab-eng-gcp" hidden>
-    <!-- eng:gcp -->
+    <section class="block">
+      <h2>Google Cloud</h2>
+      <div class="callout oss"><strong>Open source:</strong> the Google Cloud secrets engine ships in open source Vault. The docs call it an external plugin, but every Vault release bundles it, and its documentation page carries no page-level Enterprise marker. The badges sit on two groups of fields, both on <code>gcp/config</code>: <strong>plugin workload identity federation</strong> (<code>identity_token_audience</code>, <code>service_account_email</code>, <code>identity_token_ttl</code>) and <strong>schedule-based root credential rotation</strong> (<code>rotation_period</code>, <code>rotation_schedule</code>, <code>rotation_window</code>, <code>disable_automated_rotation</code>). Rolesets, static accounts and impersonated accounts carry no badge, so all three work on open source Vault. A <code>vault server -dev</code> has the engine and every path in it, but no Google Cloud project behind it: <code>vault secrets enable gcp</code> succeeds, and nothing after it works until the mount holds credentials for a real project.</div>
+      <p>The Google Cloud secrets engine mints GCP credentials on demand. A client reads a path under a role, Vault calls the Google APIs with its own service account, and returns either a short-lived OAuth2 access token or a brand-new service account key. The caller never holds a credentials file of its own.</p>
+      <p>A role also carries IAM bindings — a resource and the roles to grant on it — so the identity Vault hands out is scoped to exactly what the role says, and nothing more.</p>
+      <pre><code>vault secrets enable gcp</code></pre>
+      <p>Paths under the mount:</p>
+      <ul>
+        <li><code>gcp/config</code> — the GCP identity Vault itself acts as. Pass <code>credentials</code> for a service account JSON file, or leave it empty and let Application Default Credentials on the Vault server supply one. <code>ttl</code> and <code>max_ttl</code> bound service account keys.</li>
+        <li><code>gcp/config/rotate-root</code> — make a new key for Vault's own service account and schedule the old one for deletion.</li>
+        <li><code>gcp/roleset/&lt;name&gt;</code> — a role whose service account Vault creates and manages itself.</li>
+        <li><code>gcp/static-account/&lt;name&gt;</code> — a role built on a service account you already created.</li>
+        <li><code>gcp/impersonated-account/&lt;name&gt;</code> — a role that borrows an existing service account's permissions for an access token.</li>
+        <li><code>gcp/roleset/&lt;name&gt;/token</code>, <code>gcp/roleset/&lt;name&gt;/key</code>, and the same two under <code>static-account/</code> — the credential itself. A roleset also has <code>/rotate</code> for a fresh service account and <code>/rotate-key</code> for a fresh key; a static account has <code>/rotate-key</code>.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Configure the mount first. Every later GCP call is made with these credentials, so they need permission to create service accounts, their keys, and IAM policy:</p>
+      <pre><code>vault write gcp/config credentials=@my-service-account.json</code></pre>
+      <p>On GCE or GKE you can leave that out and let the instance or pod service account be used. Either way Vault needs at least <code>roles/iam.serviceAccountAdmin</code> and <code>roles/iam.serviceAccountKeyAdmin</code> at the project, plus <code>getIamPolicy</code> and <code>setIamPolicy</code> on anything the bindings touch.</p>
+      <p>Then a role. Every role is created with a <code>secret_type</code>, and that choice cannot be changed later: <code>access_token</code> (the default) or <code>service_account_key</code>. A roleset also needs <code>project</code> and <code>bindings</code>. Bindings are HCL, one <code>resource</code> block per resource, with a list of roles:</p>
+      <pre><code># bindings.hcl
+resource "//cloudresourcemanager.googleapis.com/projects/my-project" {
+  roles = ["roles/viewer"]
+}</code></pre>
+      <pre><code>vault write gcp/roleset/reporting \
+    project="my-project" \
+    secret_type="access_token" \
+    token_scopes="https://www.googleapis.com/auth/cloud-platform" \
+    bindings=@bindings.hcl</code></pre>
+      <p>That call creates a service account immediately, not on each read, because service account creation and IAM propagation can take up to a minute and the project has a quota on service accounts. The email is generated from the roleset name and a creation timestamp, so do not depend on the exact name — manage every binding through the role. Changing a role's bindings revokes everything it has issued.</p>
+      <p>Now read the token endpoint. Each read returns a token that talks to any GCP API as that service account:</p>
+      <pre><code>vault read gcp/roleset/reporting/token
+
+Key                 Value
+---                 -----
+expires_at_seconds  1755726311
+token               ya29.c.c0ASRK0GYm9e...
+token_ttl           3599</code></pre>
+      <p>Note what is missing: no <code>lease_id</code>. GCP access tokens cannot be revoked or renewed and always live one hour, so the engine stopped issuing leases for them. The mount's TTL settings do not apply either. A leak is worth at most an hour, and you cannot cut it short. The <code>impersonated-account</code> role type is the one exception to the hour: it takes a <code>ttl</code> up to 12 hours.</p>
+      <p>The key type works the opposite way, with a real lease:</p>
+      <pre><code>vault write gcp/roleset/ci-deploy \
+    project="my-project" \
+    secret_type="service_account_key" \
+    bindings=@bindings.hcl
+
+vault read gcp/roleset/ci-deploy/key
+
+Key                Value
+---                -----
+lease_id           gcp/roleset/ci-deploy/key/ce563a99-...
+lease_duration     &lt;from gcp/config&gt;
+lease_renewable    true
+key_algorithm      KEY_ALG_RSA_2048
+key_type           TYPE_GOOGLE_CREDENTIALS_FILE
+private_key_data   ewogICJ0eXBlIjogInNlcnZpY2VfYWNjb3VudCIsC...</code></pre>
+      <p><code>private_key_data</code> is a base64-encoded credentials file, ready for <code>base64 --decode</code> and then <code>GOOGLE_APPLICATION_CREDENTIALS</code>. When the lease ends, or you revoke it, Vault deletes that key at GCP. GCP allows 10 keys per service account, so short TTLs are not only safer, they keep you under quota.</p>
+      <p>The other two role types cover setups you already have. A static account points at a service account made outside Vault; bindings are optional there, so Vault can stay out of IAM entirely. An impersonated account points at one with more permissions than Vault holds:</p>
+      <pre><code>vault write gcp/static-account/deployer \
+    service_account_email="deployer@my-project.iam.gserviceaccount.com" \
+    secret_type="access_token" \
+    token_scopes="https://www.googleapis.com/auth/cloud-platform"
+
+vault write gcp/impersonated-account/ops \
+    service_account_email="project-admin@my-project.iam.gserviceaccount.com" \
+    token_scopes="https://www.googleapis.com/auth/cloud-platform" \
+    ttl="6h"</code></pre>
+      <p>Reading <code>gcp/static-account/deployer/token</code> or <code>gcp/impersonated-account/ops/token</code> gives the same three-field reply as a roleset.</p>
+      <p>Two operational notes. The GCP mount's own credential is a long-lived key, so rotate it: <code>vault write -f gcp/config/rotate-root</code> generates a new key for that service account and Vault keeps it, unreadable to operators. That path only works when the mount was configured with a credentials file, not with ADC or plugin WIF. And the UI only covers <code>gcp/config</code>; roles, tokens and keys are CLI or API only.</p>
+      <p>On a dev server there is nothing to run past the enable command. The mount, the config path and the role paths all exist, but without a project and a valid credential file every one of them fails against the Google API.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>The default way to give software a GCP identity is a service account JSON key: download it, put it in a CI variable, bake it into an image, copy it onto a VM. That key never expires on its own, and every copy is a permanent identity with the service account's permissions.</p>
+      <ul>
+        <li><strong>No key files in source control.</strong> Nothing to commit, nothing to leak from a repo, a build log, or a container layer. The credential is created when it is needed and dies when the lease does.</li>
+        <li><strong>One identity per consumer.</strong> Each roleset gets its own service account, so Cloud Audit Logs name the app that made the call instead of one shared account used by everything.</li>
+        <li><strong>Cleanup happens without a human.</strong> Revoke the lease and Vault deletes the key at GCP, so the project's key list stays short instead of accumulating years of abandoned keys.</li>
+        <li><strong>Permissions live with the role, not in a Google console.</strong> The bindings are reviewed in the same place as the rest of the config, and a Vault policy decides who may read a role's token path.</li>
+        <li><strong>The leak window is measured in minutes.</strong> An access token is worth 60 minutes and cannot be extended. A key is worth exactly its lease.</li>
+      </ul>
+      <p>What it does not fix: Vault still holds one long-lived credential of its own in <code>gcp/config</code>, unless you use plugin workload identity federation, which is Enterprise — rotating that root key is the open source answer. The engine's identity has wide IAM power, so scope it to one project and one dedicated service account. And nothing binds a token to a host or a workload: whether the caller is the app you meant is Vault auth's job, not this engine's.</p>
+      <p>Prefer the token type where tooling allows it, and keep keys for the tools that insist on a credentials file. For the lease model behind the key type, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/gcp" rel="noopener">Google Cloud secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/gcp" rel="noopener">Google Cloud secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/get-started/available-editions" rel="noopener">Available Vault editions</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-azure" aria-labelledby="subtab-eng-azure" hidden>
     <!-- eng:azure -->
