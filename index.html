@@ -4009,7 +4009,121 @@ vault write transit/restore backup=@legacy.backup</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-ssh" aria-labelledby="subtab-eng-ssh" hidden>
-    <!-- eng:ssh -->
+    <section class="block">
+      <h2>SSH</h2>
+      <div class="callout oss"><strong>Open source:</strong> the SSH secrets engine is built into open source Vault. Both of its modes — signed SSH certificates and one-time passwords — are in the Community edition, and the SSH documentation puts no Enterprise badge on either. The one Enterprise piece the engine's own page links to is managed keys: <code>config/ca</code> accepts <code>managed_key_name</code> or <code>managed_key_id</code> so a KMS or HSM holds the signing key instead of Vault's storage, which needs Vault Enterprise. In open source you generate the keypair with <code>generate_signing_key=true</code> or upload your own. A <code>vault server -dev</code> runs every Vault-side command below; only the host-side steps need a real SSH server. There used to be a third mode, dynamic keys: the SSH docs say that functionality was removed in Vault 1.13, they now list these two modes, and <code>key_type</code> accepts only <code>ca</code> or <code>otp</code>.</div>
+      <p>The SSH secrets engine gets a person onto a machine without a key they keep forever. The client authenticates to Vault with a token, and Vault hands back SSH credentials that either expire in minutes or work exactly once. Hosts stop keeping a list of who is allowed to log in.</p>
+      <p>Pick the mode per role. In CA mode Vault signs the client's own public key and each host trusts one CA public key. In OTP mode Vault issues a one-time password and the host asks Vault to validate it at login.</p>
+      <pre><code>vault secrets enable ssh
+vault secrets enable -path=ssh-client-signer ssh</code></pre>
+      <p>Both mounts are the same engine, and the usual layout mounts it more than once: a path for OTP credentials, and separate paths for signing client keys and host keys. Paths below use the default <code>ssh/</code>.</p>
+      <ul>
+        <li><code>ssh/config/ca</code> — the signing keypair: generate it, upload it, or point at a managed key. Reading it returns the public key.</li>
+        <li><code>ssh/public_key</code> — the same public key, unauthenticated, for <code>TrustedUserCAKeys</code>.</li>
+        <li><code>ssh/roles/&lt;name&gt;</code> — a role: <code>key_type</code> plus its limits (users, TTL, extensions, CIDRs).</li>
+        <li><code>ssh/sign/&lt;role&gt;</code> — sign a public key the client already has; returns <code>signed_key</code> and <code>serial_number</code>.</li>
+        <li><code>ssh/issue/&lt;role&gt;</code> — let Vault generate the keypair too, for CA roles.</li>
+        <li><code>ssh/creds/&lt;role&gt;</code> — OTP roles only: mint an OTP for one <code>ip</code>.</li>
+        <li><code>ssh/verify</code> — unauthenticated; the host helper posts an OTP here. A found OTP is deleted as it is checked.</li>
+        <li><code>ssh/config/zeroaddress</code> — roles allowed to skip their CIDR list and accept any IP.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <h3>CA mode: signed certificates</h3>
+      <p>Generate the CA once, then put its public key on every host:</p>
+      <pre><code>vault write ssh-client-signer/config/ca generate_signing_key=true
+vault read -field=public_key ssh-client-signer/config/ca &gt; trusted-user-ca-keys.pem</code></pre>
+      <p>On each host, install that file and point sshd at it:</p>
+      <pre><code># /etc/ssh/sshd_config
+TrustedUserCAKeys /etc/ssh/trusted-user-ca-keys.pem</code></pre>
+      <p>A role decides what a signature may claim. <code>allowed_users</code> is the principal list, the usernames the certificate may log in as. <code>ttl</code> is how long it is valid. <code>default_extensions</code> adds the extensions SSH needs, like <code>permit-pty</code>; without it you land on a host with no prompt.</p>
+      <pre><code>vault write ssh-client-signer/roles/devs -&lt;&lt;EOH
+{
+  "key_type": "ca",
+  "allow_user_certificates": true,
+  "algorithm_signer": "rsa-sha2-256",
+  "allowed_users": "ubuntu,deploy",
+  "default_user": "ubuntu",
+  "default_extensions": {"permit-pty": ""},
+  "ttl": "30m",
+  "max_ttl": "2h"
+}
+EOH</code></pre>
+      <p>Then sign and connect. A certificate saved next to the private key as <code>id_rsa-cert.pub</code> is used automatically by OpenSSH:</p>
+      <pre><code>vault write -field=signed_key ssh-client-signer/sign/devs \
+    public_key=@$HOME/.ssh/id_rsa.pub &gt; $HOME/.ssh/id_rsa-cert.pub
+ssh-keygen -Lf $HOME/.ssh/id_rsa-cert.pub
+ssh ubuntu@10.0.0.5</code></pre>
+      <p><code>ssh-keygen -Lf</code> prints what got signed: principals, extensions and the validity window. The <code>vault ssh -mode=ca -role=devs ubuntu@10.0.0.5</code> helper does the signing and the connection in one step.</p>
+      <p>Host keys work the same way from a second mount, so a client can verify the machine before it sends anything. Mount it, generate a CA, raise its TTL cap, then sign the host's public key with <code>cert_type=host</code> from a role that has <code>allow_host_certificates=true</code> and a domain list:</p>
+      <pre><code>vault secrets enable -path=ssh-host-signer ssh
+vault write ssh-host-signer/config/ca generate_signing_key=true
+vault secrets tune -max-lease-ttl=87600h ssh-host-signer
+vault write ssh-host-signer/roles/hostrole \
+    key_type=ca \
+    allow_host_certificates=true \
+    allowed_domains=example.com \
+    allow_subdomains=true \
+    ttl=8760h
+vault write -field=signed_key ssh-host-signer/sign/hostrole \
+    cert_type=host public_key=@/etc/ssh/ssh_host_rsa_key.pub \
+    &gt; /etc/ssh/ssh_host_rsa_key-cert.pub</code></pre>
+      <p>The result goes in <code>HostCertificate</code>, and clients pin <code>@cert-authority *.example.com ssh-rsa AAAAB3Nza...</code> in <code>known_hosts</code>.</p>
+      <h3>OTP mode: one-time passwords</h3>
+      <p>An OTP role names the user and the addresses it covers. The CIDR list is the authorization for the target: a request for an IP outside it fails.</p>
+      <pre><code>vault write ssh/roles/otp_key_role \
+    key_type=otp \
+    default_user=ubuntu \
+    cidr_list=10.0.0.0/24
+vault write ssh/creds/otp_key_role ip=10.0.0.5
+
+Key                Value
+---                -----
+lease_id           ssh/creds/otp_key_role/234bb081-...
+lease_duration     768h
+lease_renewable    false
+ip                 10.0.0.5
+key                2f7e25a2-...
+key_type           otp
+port               22
+username           ubuntu</code></pre>
+      <p>The OTP is a lease, not a stored password: a successful check deletes it, and so does <code>vault lease revoke ssh/creds/otp_key_role/234bb081-...</code>. The client connects and enters the OTP as the password:</p>
+      <pre><code>ssh -o PubkeyAuthentication=no ubuntu@10.0.0.5
+vault ssh -mode=otp -role=otp_key_role ubuntu@10.0.0.5</code></pre>
+      <p>The second form fetches the OTP and runs ssh for you, and needs <code>sshpass</code> to type the password in. The host side is the work. Install <code>vault-ssh-helper</code> and give it <code>/etc/vault-ssh-helper.d/config.hcl</code>:</p>
+      <pre><code>vault_addr = "https://vault.example.com:8200"
+ssh_mount_point = "ssh"
+allowed_roles = "*"</code></pre>
+      <p>Then let PAM call the helper, and let sshd use PAM with keyboard-interactive instead of passwords:</p>
+      <pre><code>auth requisite pam_exec.so quiet expose_authtok log=/var/log/vault-ssh.log /usr/local/bin/vault-ssh-helper -config=/etc/vault-ssh-helper.d/config.hcl
+auth optional pam_unix.so not_set_pass use_first_pass nodelay</code></pre>
+      <pre><code>KbdInteractiveAuthentication yes
+UsePAM yes
+PasswordAuthentication no</code></pre>
+      <p>Check it before you close your session: <code>vault-ssh-helper -verify-only -config /etc/vault-ssh-helper.d/config.hcl</code>. Every login now depends on the host reaching Vault, which is this mode's weak point: a host with TLS verification switched off can be fooled into accepting a spoofed Vault answer.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>Plain SSH access is a file of public keys that grows. Someone adds a contractor, a build box, a laptop replacement; nobody removes the old lines. A key that leaks stays valid until somebody edits <code>authorized_keys</code> on every host, and nobody can say which of the entries still belong to a person who works here.</p>
+      <p>The engine makes the credential something that runs out:</p>
+      <ul>
+        <li><strong>One thing to trust on the host.</strong> CA mode puts a single CA public key in sshd_config. Adding or removing people never touches the host again.</li>
+        <li><strong>Access is a policy decision.</strong> A token needs <code>create</code> and <code>update</code> on <code>ssh/sign/&lt;role&gt;</code>, or <code>create</code> on <code>ssh/creds/&lt;role&gt;</code>. Offboarding is revoking the token, not hunting files.</li>
+        <li><strong>Lifetime is the revocation.</strong> A signed certificate expires in its TTL and an OTP dies after one check. There is no CRL to publish: short lifetimes are the control.</li>
+        <li><strong>Named principals.</strong> A role limits the usernames a certificate may carry, so a stolen token cannot sign a certificate for <code>root</code> when the role covers <code>ubuntu</code>.</li>
+        <li><strong>An audit trail per login.</strong> Every signature and every OTP is a Vault request, so the audit log ties a session to a token, a role and an IP.</li>
+        <li><strong>Nothing secret on the client.</strong> In OTP mode there is no key to copy or lose, and a shoulder-surfed password is worthless once used.</li>
+      </ul>
+      <p>Know the costs. CA mode needs a way to ship <code>TrustedUserCAKeys</code> to hosts, and that CA key signs every certificate, so it deserves its own mount and a tight policy; if it leaks, you replace it on every host. OTP mode needs the helper, a PAM change and a live connection from each host to Vault. Neither mode replaces SSH hardening, and the engine issues SSH credentials only.</p>
+      <p>For the lease model behind OTP credentials, see <a href="#ops-leases">Lease time</a>; for how mounts and policies fit together, see <a href="#mounts">Mount map</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/ssh" rel="noopener">SSH secrets engine</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/ssh/signed-ssh-certificates" rel="noopener">Signed SSH certificates</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/ssh/one-time-ssh-passwords" rel="noopener">One-time SSH passwords</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/ssh" rel="noopener">SSH secrets engine API</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-gcp" aria-labelledby="subtab-eng-gcp" hidden>
     <!-- eng:gcp -->
