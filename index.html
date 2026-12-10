@@ -4474,7 +4474,94 @@ vault write kmip/scope/storage/role/arrays/credential/revoke serial_number=69375
     <!-- eng:keymgmt -->
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-kubernetes" aria-labelledby="subtab-eng-kubernetes" hidden>
-    <!-- eng:kubernetes -->
+    <section class="block">
+      <h2>Kubernetes</h2>
+      <div class="callout oss"><strong>Open source:</strong> the Kubernetes secrets engine is built into open source Vault, in the Community edition. HashiCorp added it in Vault 1.11, and neither its docs page nor its API page carries an Enterprise badge on the content itself. Nothing on this page needs a license. A <code>vault server -dev</code> is not in a cluster, though: <code>vault write -f kubernetes/config</code> fails with "kubernetes_host was unset and could not be determined from environment variables", because the host normally comes from the pod's own <code>KUBERNETES_SERVICE_HOST</code>. Pass <code>kubernetes_host</code> and the config write goes through, and roles can be written too; only <code>kubernetes/creds/&lt;role&gt;</code> needs a live API server to mint a token.</div>
+      <p>The Kubernetes secrets engine hands out Kubernetes identities. A client reads a role's creds path, Vault creates a service account token against the cluster, and returns it under a lease. The token has a TTL you set on the role, and when the lease ends the token stops working.</p>
+      <p>Optionally Vault also creates the service account, the role binding, and the Kubernetes role behind the token, so a workload gets a cluster identity that exists only for its lease. Everything Vault created is deleted when the lease expires.</p>
+      <pre><code>vault secrets enable kubernetes
+vault secrets enable -path=k8s kubernetes</code></pre>
+      <p>Paths under the default mount:</p>
+      <ul>
+        <li><code>kubernetes/config</code> — how Vault reaches the cluster: API URL, CA certificate, and the service account token Vault itself authenticates with.</li>
+        <li><code>kubernetes/roles/&lt;name&gt;</code> — the Vault role: which service account to use or generate, which namespaces are allowed, the RBAC to attach, and token TTLs and audiences.</li>
+        <li><code>kubernetes/creds/&lt;name&gt;</code> — write here for a new token and its lease.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Start with <code>kubernetes/config</code>. It takes <code>kubernetes_host</code>, <code>kubernetes_ca_cert</code>, <code>service_account_jwt</code> and <code>disable_local_ca_jwt</code> — the cluster connection, much like the auth method's. When Vault runs in a pod, all four default from the pod's own service account files, and the write can be empty:</p>
+      <pre><code>vault write -f kubernetes/config</code></pre>
+      <p>From outside the cluster, supply them yourself — a CA certificate file reads in with <code>@</code>:</p>
+      <pre><code>vault write kubernetes/config \
+    kubernetes_host=https://&lt;cluster-api&gt;:6443 \
+    kubernetes_ca_cert=@/etc/vault/k8s-ca.crt \
+    service_account_jwt=@/etc/vault/k8s-token</code></pre>
+      <p>The write only stores the fields; it never calls the cluster. That identity is the one Vault uses to talk to Kubernetes, so it needs a cluster role granting <code>create</code> on <code>serviceaccounts/token</code> — plus <code>serviceaccounts</code>, <code>roles</code>, <code>rolebindings</code> and <code>clusterrolebindings</code> for the auto-managed modes, and <code>get</code> on <code>namespaces</code> if you select namespaces by label. Protect it: with those broader permissions the docs call it "essentially a cluster administrator account", and they recommend never issuing tokens for the service account Vault itself uses.</p>
+      <p>A role picks one of three modes, and only one of the three fields may be set:</p>
+      <ul>
+        <li><code>service_account_name</code> — token only, for a service account that already exists. The least privileged mode.</li>
+        <li><code>kubernetes_role_name</code> — create the service account and a role binding to an existing Role or ClusterRole. <code>kubernetes_role_type</code> says which of the two it is; <code>kubernetes_role_ref_type</code> overrides the kind in the generated binding's <code>roleRef</code>.</li>
+        <li><code>generated_role_rules</code> — create the role as well, from JSON or YAML <code>rules</code>. This mode needs the most permissions.</li>
+      </ul>
+      <p>Every role also states where it may act and how long the token lives:</p>
+      <pre><code>vault write kubernetes/roles/pod-lister \
+    allowed_kubernetes_namespaces=test \
+    service_account_name=test-service-account \
+    token_default_ttl=10m \
+    token_max_ttl=2h</code></pre>
+      <p><code>allowed_kubernetes_namespaces="*"</code> opens every namespace. <code>allowed_kubernetes_namespace_selector</code> takes a label selector instead, and the two are ORed: a namespace passes if it is named in the list or matches the labels. <code>token_default_audiences</code> pins the JWT's audience; <code>name_template</code>, <code>extra_labels</code> and <code>extra_annotations</code> shape the objects Vault creates.</p>
+      <p>Then read credentials. The namespace is required unless the role allows exactly one:</p>
+      <pre><code>vault write kubernetes/creds/pod-lister kubernetes_namespace=test
+
+Key                        Value
+---                        -----
+lease_id                   kubernetes/creds/pod-lister/31d771a6-...
+lease_duration             10m0s
+lease_renewable            false
+service_account_name       test-service-account
+service_account_namespace  test
+service_account_token      eyJhbGciOiJSUzI1NiIsImtpZCI6...</code></pre>
+      <p>Send that token as a bearer token to the Kubernetes API, and it carries exactly the RBAC of its service account. A per-request <code>ttl=</code> overrides the role's default but cannot exceed <code>token_max_ttl</code>; <code>audiences=</code> overrides the role's default. The creds path also takes <code>cluster_role_binding=true</code> to grant across the whole cluster instead of one namespace, but only when the role's <code>kubernetes_role_type</code> is <code>ClusterRole</code>.</p>
+      <p>These leases are not renewable, because a Kubernetes token is not: it carries its own <code>exp</code> claim, and Kubernetes rejects it after that whether or not Vault is involved. Revoking the lease is what removes the objects Vault created — in the generated modes that ends the identity at once, while a token minted for a pre-existing service account simply runs to its <code>exp</code>:</p>
+      <pre><code>vault lease revoke kubernetes/creds/pod-lister/&lt;lease_id&gt;
+vault lease revoke -prefix kubernetes/creds/pod-lister</code></pre>
+      <p>Vault names the objects it generates from the role's <code>name_template</code>, which by default is <code>v-&lt;mount&gt;-&lt;role&gt;-&lt;timestamp&gt;-&lt;random&gt;</code>, so <code>kubectl get sa -A</code> shows what came from Vault. A kubeconfig can also call the creds path from its exec plugin, so <code>kubectl</code> authenticates with a fresh lease on every call:</p>
+      <pre><code>users:
+- name: user
+  user:
+    exec:
+      apiVersion: "client.authentication.k8s.io/v1beta1"
+      command: bash
+      args:
+        - -c
+        - &gt;
+          vault write -format=json kubernetes/creds/pod-lister
+          kubernetes_namespace=test
+          | jq -r '{apiVersion: "client.authentication.k8s.io/v1beta1",
+          status: {token: .data.service_account_token}}'</code></pre>
+      <p>One warning from the docs: do not feed these tokens to the Vault kubernetes auth method. Every token would become a new Vault identity, and you would have an identity per lease to manage.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>A service account token stored in KV is the same token forever. It goes into pipeline variables and kubeconfig files, it is pasted into a ticket, and it outlives everyone who has held it. The engine replaces it with a token that exists for one lease and belongs to one caller.</p>
+      <ul>
+        <li><strong>No long-lived cluster credential.</strong> Nothing durable sits in CI, in a developer's home directory, or in a Secret object for months. Ask Vault, get a token for minutes.</li>
+        <li><strong>Access follows Vault policy.</strong> A pipeline needs only <code>write</code> on one creds path. It never holds a kubeconfig or a cluster admin token, so removing the policy removes the cluster access.</li>
+        <li><strong>RBAC is configuration.</strong> The namespaces allowed, the roles bound, and the rules granted are fields on a Vault role, reviewed and versioned, instead of RBAC applied by hand.</li>
+        <li><strong>A distinct identity per consumer.</strong> In the generated modes each lease gets its own service account, so Kubernetes audit logs name the caller and one revoked lease cannot affect another.</li>
+        <li><strong>Cleanup is automatic.</strong> Lease expiry revokes the token and deletes the service account, role and binding Vault made, so a closed job leaves nothing behind in the cluster.</li>
+      </ul>
+      <p>What it does not do: a token issued against a pre-existing service account shares that account's RBAC, so Vault cannot tell two consumers apart and a leaked token is worth its TTL. Vault also keeps a powerful cluster identity of its own in <code>kubernetes/config</code> — rotate it like any other credential.</p>
+      <p>Do not confuse it with the other Kubernetes tools on this sheet. The kubernetes auth method runs the other way: a pod presents its service account token and logs in to Vault, which the Clients tab covers. The Vault Secrets Operator also runs in-cluster, but it moves Vault secrets into Kubernetes Secret objects. This engine is the opposite direction from the auth method: Vault hands cluster identities out.</p>
+      <p>For the lease model behind this, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/kubernetes" rel="noopener">Kubernetes secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/kubernetes" rel="noopener">Kubernetes secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/kubernetes/kubernetes-secrets-engine" rel="noopener">Manage Kubernetes service tokens</a>, <a href="https://developer.hashicorp.com/vault/docs/v1.11.x/release-notes/1.11.0" rel="noopener">Vault 1.11.0 release notes</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-sync" aria-labelledby="subtab-eng-sync" hidden>
     <!-- eng:sync -->
