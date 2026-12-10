@@ -4400,7 +4400,75 @@ vault write transform/metadata/payments value=Q4tYgFXHxURXf9MLekG82... transform
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-kmip" aria-labelledby="subtab-eng-kmip" hidden>
-    <!-- eng:kmip -->
+    <section class="block">
+      <h2>KMIP</h2>
+      <div class="callout ent"><strong>Enterprise/HCP only:</strong> the KMIP docs page carries the line "KMIP secrets engine requires Vault Enterprise with the Advanced Data Protection (ADP) module", and the tutorial's prerequisites say "Vault Enterprise with the Advanced Data Protection Module or HCP Vault Dedicated cluster" — its note puts the HCP case at the Plus tier. ADP is an add-on module on an Enterprise license, and no Community edition includes it. Open source Vault has no <code>kmip</code> mount type: it is absent from the builtin backend list, so <code>vault secrets enable kmip</code> goes to the plugin catalog, finds nothing, and fails with a plugin-not-found error, mounting nothing. A <code>vault server -dev</code> from the community binary therefore cannot run a single command on this page. An Enterprise dev server with an ADP license can run all of them, because the engine needs nothing outside Vault — only a KMIP client on the other end of the socket.</div>
+      <p>KMIP turns Vault into a key server for hardware that will never call a REST API. A storage array, a tape library, a backup appliance or a database with encryption at rest speaks KMIP — the OASIS Key Management Interoperability Protocol — over TLS on its own port. Point the device at Vault and Vault holds its keys and hands them back every time it boots.</p>
+      <p>The engine runs a listener of its own, separate from the 8200 API port, and it defaults to <code>127.0.0.1:5696</code>. Clients authenticate with TLS client certificates, not Vault tokens, and Vault policies play no part once the connection is up: the scope and role baked into the certificate decide which KMIP operations that client may run.</p>
+      <pre><code>vault secrets enable kmip
+vault write kmip/config listen_addrs=127.0.0.1:5696</code></pre>
+      <p>Writing <code>kmip/config</code> the first time generates the CA and starts the listener. Paths under the mount:</p>
+      <ul>
+        <li><code>kmip/config</code> — <code>listen_addrs</code>, <code>server_hostnames</code>, <code>server_ips</code>, <code>tls_ca_key_type</code>, <code>tls_ca_key_bits</code>, <code>tls_min_version</code> (default <code>tls12</code>), and <code>default_tls_client_key_type</code>, <code>default_tls_client_key_bits</code>, <code>default_tls_client_ttl</code>.</li>
+        <li><code>kmip/ca</code> — read the CA certificate the appliance must trust. This legacy CA is generated on first config and cannot be imported.</li>
+        <li><code>kmip/ca/&lt;name&gt;/generate</code>, <code>kmip/ca/&lt;name&gt;/import</code>, <code>kmip/ca/&lt;name&gt;</code> — named CAs, from Vault 2.0 on. An imported CA can verify client certificates but cannot issue them.</li>
+        <li><code>kmip/listener/&lt;name&gt;</code> — a named listener: its <code>ca</code>, <code>address</code>, server SANs, <code>additional_client_cas</code>, TLS versions. One per endpoint, if one mount must serve several.</li>
+        <li><code>kmip/scope/&lt;name&gt;</code> — a scope: one bucket of managed objects. Scopes do not nest.</li>
+        <li><code>kmip/scope/&lt;name&gt;/role/&lt;role&gt;</code> — a role: the set of KMIP operations allowed, plus the client certificate key type, bits and TTL.</li>
+        <li><code>kmip/scope/&lt;name&gt;/role/&lt;role&gt;/credential/{generate,sign,lookup,revoke}</code> — client certificates. List the issued serial numbers at <code>kmip/scope/&lt;name&gt;/role/&lt;role&gt;/credential</code>.</li>
+        <li><code>kmip/scope/&lt;name&gt;/role/&lt;role&gt;/client[/&lt;operations&gt;]</code> — experimental, behind the <code>kmip.client_api.alpha1</code> experiment option: run a KMIP operation through the Vault API with a token instead of a certificate.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>There is no Vault path that creates the keys themselves. Managed objects are created by the KMIP client, over the listener, inside the scope its certificate names. Vault never lists them to you as secrets; they are a per-scope keyring that the appliance writes to and reads from. So the setup order is fixed: listener, scope, role, certificate, then the device.</p>
+      <p>Create a scope and a role that may do everything, and have a look at what the roles actually grant:</p>
+      <pre><code>vault write -f kmip/scope/storage
+vault list kmip/scope
+
+vault write kmip/scope/storage/role/arrays operation_all=true
+vault read kmip/scope/storage/role/arrays</code></pre>
+      <p>Each operation is its own flag in the form <code>operation_&lt;name&gt;</code>: <code>operation_create</code>, <code>operation_get</code>, <code>operation_locate</code>, <code>operation_register</code>, <code>operation_import</code>, <code>operation_activate</code>, <code>operation_revoke</code>, <code>operation_destroy</code>, <code>operation_rekey</code>, <code>operation_encrypt</code>, <code>operation_decrypt</code>, <code>operation_sign</code>, <code>operation_mac</code>, and so on. <code>operation_all</code> and <code>operation_none</code> are pseudo-operations that cannot be combined with the others. Passing an explicit set to a role that held <code>operation_all</code> replaces it, with a warning that says so.</p>
+      <p>Now issue a client certificate. The private key comes back once and is never readable again:</p>
+      <pre><code>vault write -format=json kmip/scope/storage/role/arrays/credential/generate format=pem &gt; cred.json
+
+jq -r '.data.ca_chain[]' &lt; cred.json &gt; vault-kmip-ca.pem
+jq -r .data.certificate &lt; cred.json &gt; client.pem
+jq -r .data.private_key &lt; cred.json &gt;&gt; client.pem</code></pre>
+      <p><code>format</code> is <code>pem</code>, <code>pem_bundle</code> (the default: certificate, key and CA chain in one field) or <code>der</code>. Some clients will not surrender their private key, so <code>credential/sign</code> takes a CSR instead and returns only the certificate and the chain.</p>
+      <p>Then hand the device two files: the CA, so it can verify Vault's listener certificate, and its own certificate plus key. A MongoDB with encryption at rest is the smallest test bed — same certificates the docs use:</p>
+      <pre><code>mongod --dbpath ~/kmipdata --enableEncryption \
+    --kmipServerName vault.example.com --kmipPort 5696 \
+    --kmipServerCAFile vault-kmip-ca.pem \
+    --kmipClientCertificateFile client.pem</code></pre>
+      <p>The device logs a key ID it just created in Vault, and from then on it asks Vault for that key every time it starts. Certificates come and go on the same mount: revoking one is how you cut that device off.</p>
+      <pre><code>vault list kmip/scope/storage/role/arrays/credential
+vault read kmip/scope/storage/role/arrays/credential/lookup serial_number=693751915900546682090...
+vault write kmip/scope/storage/role/arrays/credential/revoke serial_number=693751915900546682090...</code></pre>
+      <p>Least privilege is per role, so give each appliance class its own. A backup server that only has to locate and read keys gets exactly that, and cannot destroy one:</p>
+      <pre><code>vault write kmip/scope/storage/role/backup \
+    operation_get=true operation_locate=true operation_get_attributes=true</code></pre>
+      <p>The engine implements KMIP 1.4, and the fine print decides whether a given device works: the Baseline, Symmetric Key Lifecycle, Basic Cryptographic, Asymmetric Key Lifecycle and Advanced Cryptographic server profiles; AES for symmetric keys, with 3DES unsupported; only the Raw format type for symmetric keys; RSA for asymmetric ones; CBC, CFB, CTR, ECB, GCM and OFB block modes; and no <code>Check</code> operation. Check the appliance's own profile list against that before promising anything.</p>
+      <p>There are no leases here. A certificate is a credential with a TTL — set per role with <code>tls_client_ttl</code>, or mount-wide with <code>default_tls_client_ttl</code> — and managed objects persist until a client destroys them, which is exactly what a storage array needs. Deleting a scope that still holds objects needs <code>force=true</code>, and it takes the keys with it.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>An array controller has no HTTP client, no token renewal, and no way to reach a Vault API path. What it does have is a KMIP client, because every vendor that sells encryption at rest had to implement one. KMIP is the door those devices already have, and this engine is Vault standing behind it. Without it the appliance keeps its own keys: in its config, in its keystore, on a USB stick in a drawer.</p>
+      <ul>
+        <li><strong>The keys stop living on the box.</strong> A replaced controller, a factory reset, an RMA, a rebuilt cluster — the canonical key material is in Vault's encrypted storage behind the barrier, and the device fetches it by ID on boot. A copy of the appliance's config is no longer a copy of its keys.</li>
+        <li><strong>One revocation point.</strong> A decommissioned array or a leaked certificate is cut off by revoking one serial number. There is no key to hunt down in twelve appliances, and no per-device password to change.</li>
+        <li><strong>Least privilege per appliance, enforced at connect.</strong> Roles split by operation, so a reporting or backup device reads keys and cannot destroy them. The permission lives in a certificate, not in a shared admin account on the array.</li>
+        <li><strong>Rotation and destruction are protocol operations.</strong> ReKey, Revoke and Destroy are KMIP calls the client makes against a role that allows them, so lifecycle work is a normal client action with Vault holding the only authoritative copy.</li>
+        <li><strong>One server, many vendors.</strong> Every certified device speaks the same protocol, so the same Vault mount serves MongoDB, MySQL Enterprise Edition and any other KMIP client, with a scope per system and an inventory per scope.</li>
+      </ul>
+      <p>The limits are real. Vault policies do not apply to KMIP requests at all — the client certificate is the entire authorization model, so treat the generated private key like a root credential and revoke it when the device is gone. The private key is returned exactly once. The listener is a raw TLS socket on its own port, so a load balancer in front of it must do TCP with long-lived connections, not HTTP, and the docs say each node in the cluster needs the same listener configuration. And the profile list above is the compatibility contract: the Transparent Symmetric Key format is unsupported, and encrypt and decrypt are AES-only, whatever the datasheet says.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/kmip" rel="noopener">KMIP secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/kmip" rel="noopener">KMIP secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/enterprise/kmip-engine" rel="noopener">Manage client encryption keys with Vault as a KMIP server</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/kmip-profiles" rel="noopener">KMIP profiles support</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-keyring" aria-labelledby="subtab-eng-keyring" hidden>
     <!-- eng:keyring -->
