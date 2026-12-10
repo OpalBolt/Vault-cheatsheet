@@ -4564,7 +4564,72 @@ vault lease revoke -prefix kubernetes/creds/pod-lister</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-sync" aria-labelledby="subtab-eng-sync" hidden>
-    <!-- eng:sync -->
+    <section class="block">
+      <h2>Secrets sync</h2>
+      <div class="callout ent"><strong>Enterprise/HCP only:</strong> this page sits under an Engines tab because that is where you would look for it, but secrets sync is not a secrets engine. It is a system backend on <code>sys/sync</code>: no mount, no <code>vault secrets enable</code> line, no path of its own. The sync docs page and the <code>/sys/sync</code> API page both carry the alert "Appropriate Vault Enterprise license or HCP Vault Dedicated cluster required", and on HCP Vault Dedicated the tiers table ticks secrets sync for Standard and crosses it out for Development and Essentials. You switch it on once with an activation flag, and the activation-flags API page carries the same Enterprise alert. Open source Vault has neither the flag nor the paths: a community binary answers <code>sys/activation-flags/secrets-sync/activate</code> and every <code>sys/sync</code> path with an unsupported path error, so a <code>vault server -dev</code> from OSS cannot run a single command on this page. A dev server from an Enterprise binary can activate the feature and create destinations, but nothing then syncs unless the destination really exists at AWS, Azure, GCP, GitHub or Vercel.</div>
+      <p>Secrets sync pushes secrets <em>out</em> of Vault into cloud secret stores, so tools that cannot talk to Vault can still read them. Vault stays the system of record and keeps a one-way copy in a last-mile store.</p>
+      <p>Each pair of (Vault secret, destination) is called an association. The sync is continuous and event-based: change the secret in Vault and the copy at the destination changes within seconds. Delete the secret in Vault and the copy is deleted too.</p>
+      <p>There is nothing to enable at a path. Activate the feature once:</p>
+      <pre><code>vault write -f sys/activation-flags/secrets-sync/activate</code></pre>
+      <p>Paths under <code>sys/sync</code>:</p>
+      <ul>
+        <li><code>sys/sync/config</code> — sync-wide switches: <code>disabled</code> and <code>queue_capacity</code>. <code>disabled=true</code> queues operations instead of sending them.</li>
+        <li><code>sys/sync/destinations</code> and <code>sys/sync/destinations/&lt;type&gt;</code> — list the destinations, all of them or one type.</li>
+        <li><code>sys/sync/destinations/&lt;type&gt;/&lt;name&gt;</code> — a destination. <code>&lt;type&gt;</code> is <code>aws-sm</code>, <code>azure-kv</code>, <code>gcp-sm</code>, <code>gh</code> or <code>vercel-project</code>.</li>
+        <li><code>sys/sync/destinations/&lt;type&gt;/&lt;name&gt;/associations/set</code> and <code>/remove</code> — start and stop syncing one secret to that destination.</li>
+        <li><code>sys/sync/destinations/&lt;type&gt;/&lt;name&gt;/associations</code> — list the associations of one destination.</li>
+        <li><code>sys/sync/associations</code>, <code>sys/sync/associations/&lt;mount&gt;/&lt;name&gt;</code> — every association, or every destination a given secret goes to.</li>
+        <li><code>sys/sync/github-apps/&lt;name&gt;</code> — a custom GitHub App used to authenticate the <code>gh</code> destination.</li>
+      </ul>
+      <p>These are admin paths: the docs mark them restricted, so call them from the root or administrative namespace.</p>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Two writable things and one link between them. First a destination, which is the credentials plus the settings for one external store:</p>
+      <pre><code>vault write sys/sync/destinations/aws-sm/my-awssm-1 \
+    access_key_id="$ACCESS_KEY_ID" \
+    secret_access_key="$SECRET_ACCESS_KEY" \
+    region=us-east-1</code></pre>
+      <p>Reads come back with the credentials masked. Each type takes its own connection details: <code>azure-kv</code> wants <code>key_vault_uri</code>, <code>tenant_id</code> and <code>client_id</code> with a <code>client_secret</code>; <code>gcp-sm</code> wants <code>credentials</code>, a service account JSON; <code>gh</code> wants <code>access_token</code>, <code>secrets_location</code> of <code>repository</code> or <code>organization</code>, and then <code>repository_owner</code> with <code>repository_name</code>, or <code>organization_name</code>; <code>vercel-project</code> wants <code>access_token</code>, <code>project_id</code> and <code>deployment_environments</code>. All five take <code>secret_name_template</code> and <code>granularity</code>, and the three cloud stores also take <code>custom_tags</code>. Authentication can also come from workload identity federation instead of a static key, the AWS, Azure and GCP version of the same idea as the cloud auth methods.</p>
+      <p>Then the secret. Only two sources are supported, and the source engine is inferred from the mount path: KV version 2 (read from <code>&lt;mount&gt;/data/&lt;name&gt;</code>) and database static roles (read from <code>&lt;mount&gt;/static-creds/&lt;role&gt;</code>, so the association takes <code>secret_name=static-roles/&lt;role&gt;</code>; dynamic roles are not supported).</p>
+      <pre><code>vault secrets enable -path=my-kv kv-v2
+vault kv put -mount=my-kv my-secret username=app password='ex...'</code></pre>
+      <p>Then the association, which names the Vault secret and triggers the first push:</p>
+      <pre><code>vault write sys/sync/destinations/aws-sm/my-awssm-1/associations/set \
+    mount=my-kv \
+    secret_name=my-secret
+
+Key                Value
+---                -----
+associated_secrets map[kv_37993f8a/my-secret:map[... sync_status:SYNCED ...]]</code></pre>
+      <p>By default the external name is <code>vault/&lt;mount-accessor&gt;/&lt;secret-path&gt;</code>, chosen so two mounts cannot collide and so you can see where a secret came from. Case and delimiters are normalised to whatever the destination accepts, so Azure Key Vault ends up with <code>vault-kv-1234-my-secret</code> and GitHub with <code>VAULT_KV_1234_MY_SECRET</code>. Override it with a Go-template subset: <code>{{ .MountAccessor }}</code>, <code>{{ .SecretPath }}</code>, <code>{{ .SecretBaseName }}</code>, <code>{{ .SecretKey }}</code>, <code>{{ .NamespacePath }}</code>, and filters like <code>{{ .SecretBaseName | uppercase }}</code>. Every synced secret also carries the tag <code>hashicorp:vault</code>, which is how you write a destination-side IAM policy that only lets Vault touch its own copies.</p>
+      <p><code>granularity</code> decides the shape. <code>secret-path</code>, the default for <code>aws-sm</code>, <code>azure-kv</code> and <code>gcp-sm</code>, syncs the whole Vault secret as one JSON entry, which is what a multi-key KV secret becomes at a store that only holds single values. <code>secret-key</code>, the default for <code>gh</code> and <code>vercel-project</code>, splits it, one entry per key, and uses <code>{{ .SecretKey }}</code> in the name so the entries do not overwrite each other. Changing either setting only affects secrets associated afterwards.</p>
+      <p>Deletion runs downhill in one direction, and that is the whole design. Deleting the Vault secret deletes the external copy. Removing the association unsyncs it:</p>
+      <pre><code>vault write sys/sync/destinations/aws-sm/my-awssm-1/associations/remove \
+    mount=my-kv \
+    secret_name=my-secret</code></pre>
+      <p>A destination cannot be deleted while it still manages associations, unless you pass <code>purge=true</code>, which unsyncs everything first. <code>force_delete=true</code> is the last resort: it deletes the destination even when its secrets cannot be unsynced, and orphans them at the provider for you to clean up by hand.</p>
+      <p>Each association reports a <code>sync_status</code>: <code>SYNCED</code>, <code>UNSYNCED</code>, <code>PENDING</code>, <code>UNKNOWN</code>, <code>INTERNAL_VAULT_ERROR</code>, <code>CLIENT_SIDE_ERROR</code> or <code>EXTERNAL_SERVICE_ERROR</code>, with the last error code kept beside it. Failed operations retry with exponential backoff, and a background reconciliation scan periodically rechecks every managed secret and repairs drift. Neither protects against someone editing the secret at the destination: the sync is one-way and there is no bidirectional mode.</p>
+      <p>Two guards worth knowing before you switch it on. Vault checks that the caller has read access to the secret at the moment the association is created, so sync cannot be used as a side door to secrets your policy denies; revoking read afterwards does not stop an existing association. And the sync client is SSRF-safe by default: all IANA special-purpose IP ranges are blocked and only ports 80 and 443 are allowed, unless you widen it with <code>allowed_ipv4_addresses</code>, <code>allowed_ports</code> or <code>disable_strict_networking</code>. There are no leases here — nothing expires, the copy simply mirrors the original until you remove the association.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>Half the fleet cannot read from Vault. A Lambda function reads AWS Secrets Manager because that is what the runtime gives it. A GitHub Actions workflow reads repository secrets. A Vercel build reads environment variables. An Azure app reads Key Vault, a GCP job reads Secret Manager. Each of them has a way to get a secret, and it is not Vault. The Vault-native answer to that gap is Vault Agent, a sidecar, an init container or a rendered file — infrastructure, an operator, and a place where the secret lands on disk.</p>
+      <ul>
+        <li><strong>No agent in the path.</strong> The application keeps using the API it already has. Nothing new to install, no sidecar, no restart when a value changes.</li>
+        <li><strong>Vault stays the source of truth.</strong> One write updates every destination, so the copy in AWS Secrets Manager is not a second secret with its own rotation history and its own drift.</li>
+        <li><strong>Static secrets stop being pasted around.</strong> The username and password for a legacy system can live in KV, be audited there, and still reach the one old service that only speaks Secret Manager.</li>
+        <li><strong>Deletion is real.</strong> Revoking an association or deleting the secret removes the external copy, which is the part hand-rolled export scripts always forget.</li>
+        <li><strong>One audit trail.</strong> Writers and readers of the canonical secret are logged in Vault; the destination only ever sees the sync job, tagged <code>hashicorp:vault</code>.</li>
+      </ul>
+      <p>What it does not do. It does not govern access at the destination — the docs say plainly that Vault does not control permissions there, so an over-broad IAM policy on the receiving side is your problem, not Vault's. It is not bidirectional and does not reconcile out-of-band edits. It writes with a last-write-wins strategy, so an existing secret of the same name at the destination is overwritten. And each synced secret counts as a distinct client in Vault's client counting, so a wide fan-out is a licensing and cost decision as much as an architectural one. Keep the synced set small: this is a delivery mechanism for the secrets that genuinely cannot come from Vault, not a mirror of the whole KV tree.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/sync" rel="noopener">Secrets sync</a>, <a href="https://developer.hashicorp.com/vault/docs/sync/awssm" rel="noopener">Sync secrets to AWS Secrets Manager</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/secrets-sync" rel="noopener">/sys/sync API</a> and <a href="https://developer.hashicorp.com/vault/cloud/get-started/deployment-considerations/tiers-and-features" rel="noopener">HCP Vault Dedicated tiers and features</a>.</p>
+    </section>
     </div>
   </section>
 
