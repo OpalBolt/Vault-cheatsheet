@@ -3753,7 +3753,90 @@ vault lease revoke -prefix database/creds/read-only</code></pre>
     <!-- eng:pki -->
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-aws" aria-labelledby="subtab-eng-aws" hidden>
-    <!-- eng:aws -->
+    <section class="block">
+      <h2>AWS</h2>
+      <div class="callout oss"><strong>Open source:</strong> the AWS secrets engine is built into open source Vault, and the engine's documentation page carries no Enterprise marker anywhere. The editions table lists dynamic secrets engines as a Community feature. The STS <code>assumed_role</code> credential type and the <code>role_arns</code> role parameter are not Enterprise: they are ordinary role settings in the open source engine. A handful of fields inside the engine are marked Enterprise in the API reference — plugin workload identity federation (<code>identity_token_audience</code>, <code>role_arn</code>, <code>identity_token_ttl</code> on <code>aws/config/root</code>), scheduled root rotation (<code>rotation_period</code>, <code>rotation_schedule</code>, <code>rotation_window</code>, <code>disable_automated_rotation</code>), and the cross-account static role fields (<code>assume_role_arn</code>, <code>assume_role_session_name</code>, <code>external_id</code> on <code>aws/static-roles/&lt;name&gt;</code>). A <code>vault server -dev</code> has the engine available, but no AWS account to issue credentials against.</div>
+      <p>The AWS secrets engine mints AWS credentials on demand. A client reads the creds path for a role, Vault calls the AWS API to create an IAM user or an STS session, and hands back an access key and secret key with a lease. When the lease ends, Vault removes what it created.</p>
+      <p>A role picks one of four credential types. <code>iam_user</code> creates a real IAM user per lease, with the policies from the role attached, and deletes it at expiry. <code>assumed_role</code> calls <code>sts:AssumeRole</code> on an IAM role you already defined. <code>federation_token</code> calls <code>sts:GetFederationToken</code>, and <code>session_token</code> calls <code>sts:GetSessionToken</code>. The three STS types also return a session token, and they never create users.</p>
+      <pre><code>vault secrets enable aws</code></pre>
+      <p>Key paths under the mount:</p>
+      <ul>
+        <li><code>aws/config/root</code> — the AWS identity Vault itself acts as.</li>
+        <li><code>aws/config/lease</code> — <code>lease</code> and <code>lease_max</code>, the TTL bounds for what the engine issues.</li>
+        <li><code>aws/config/rotate-root</code> — rotate the access key in <code>config/root</code>.</li>
+        <li><code>aws/roles/&lt;name&gt;</code> — the credential type and the policies or role ARNs for it.</li>
+        <li><code>aws/creds/&lt;role&gt;</code> — read it to get a new set of leased credentials.</li>
+        <li><code>aws/sts/&lt;role&gt;</code> — the same credentials, with <code>ttl</code> or <code>role_arn</code> passed in the request.</li>
+        <li><code>aws/static-roles/&lt;name&gt;</code> and <code>aws/static-creds/&lt;name&gt;</code> — a fixed IAM user whose access key Vault rotates on a schedule.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Start with <code>aws/config/root</code>. This is the account Vault uses to reach AWS, so it needs a superset of every permission the roles will hand out. Do not use your AWS root account credentials here, whatever the path name suggests: make a dedicated user or role.</p>
+      <pre><code>vault write aws/config/root \
+    access_key=AKIAJWVN5Z4F... \
+    secret_key=R4nm063hgMVo4BT... \
+    region=us-east-1</code></pre>
+      <p>You can leave the keys out and let the AWS SDK find them from environment variables, the shared credentials file, or the IAM role of the instance Vault runs on. The one exception: <code>federation_token</code> needs permanent IAM user keys, because AWS will not let temporary credentials call <code>sts:GetFederationToken</code>.</p>
+      <p>Then a role. Here is an <code>iam_user</code> role that hands out a user with an inline policy:</p>
+      <pre><code>vault write aws/roles/my-role \
+    credential_type=iam_user \
+    policy_document=-&lt;&lt;EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ec2:*",
+      "Resource": "*"
+    }
+  ]
+}
+EOF</code></pre>
+      <p>Add <code>policy_arns</code> to attach existing AWS managed policies by full ARN, <code>iam_groups</code> to borrow the policies of existing groups, or <code>permissions_boundary_arn</code> to force a boundary onto every user Vault creates. For <code>assumed_role</code> the role carries <code>role_arns</code> instead, and <code>default_sts_ttl</code> with <code>max_sts_ttl</code> bound the session instead of the mount lease. Those two TTL fields are rejected for <code>session_token</code> roles.</p>
+      <pre><code>vault write aws/roles/deploy \
+    credential_type=assumed_role \
+    role_arns=arn:aws:iam::123456789012:role/RoleNameToAssume</code></pre>
+      <p>Now read the role. Each call returns new credentials with a lease:</p>
+      <pre><code>vault read aws/creds/my-role
+
+Key                Value
+---                -----
+lease_id           aws/creds/my-role/f3e92392-7d9c-09c8-c921-575d62fe80d8
+lease_duration     768h
+lease_renewable    true
+access_key         AKIAIOWQXTLW36...
+secret_key         iASuXNKcWKFtbO...
+session_token      &lt;nil&gt;</code></pre>
+      <p>For an STS role the same read works, or use <code>aws/sts</code> to ask for a specific lifetime:</p>
+      <pre><code>vault write aws/sts/deploy ttl=60m</code></pre>
+      <p>That reply has a <code>session_token</code> and <code>lease_renewable false</code>. Either path works: the API docs call <code>/aws/creds</code> and <code>/aws/sts</code> functionally identical for modern roles, meaning those created with <code>credential_type</code>. <code>aws/sts</code> survives as a legacy alias for roles made with the old <code>policy</code> or <code>arn</code> parameters, which are pinned to a credential type.</p>
+      <p>Revoke to end it early. For an IAM user role, Vault deletes the user at AWS:</p>
+      <pre><code>vault lease revoke aws/creds/my-role/&lt;lease_id&gt;
+vault lease revoke -prefix aws/creds/my-role</code></pre>
+      <p>STS credentials are the exception. AWS offers no way to cancel one session token, so revoking the lease only drops Vault's record: the credentials keep working until their own TTL runs out. The engine docs do not say this. Vault's source does, with a comment that STS cleans up after itself. Bound those with <code>max_sts_ttl</code> and pick a TTL you can live with.</p>
+      <p>Two practical notes from the docs. IAM credentials are eventually consistent, so a freshly created user may fail for 5-10 seconds; STS credentials work immediately. And calls to AWS may fail right after <code>vault write -f aws/config/rotate-root</code>, until AWS catches up with the new access key.</p>
+      <p>Without an AWS account there is nothing to exercise. On a dev server the enable command and the role writes succeed, and so does <code>config/root</code>: it does not check that the keys are real. Every path that calls AWS — reading <code>aws/creds/</code> or <code>aws/sts/</code> — fails.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>AWS access keys in KV are the same keys forever, copied into laptops, CI variables and .env files, and impossible to tell apart once leaked. This engine replaces them with keys that exist for one lease and belong to one caller.</p>
+      <ul>
+        <li><strong>No long-lived keys on machines.</strong> The application asks Vault, gets a key with a TTL, and the key stops existing when the lease ends.</li>
+        <li><strong>One identity per consumer.</strong> Each lease gets its own IAM user or STS session name, so a leaked key points at one caller, not the whole fleet.</li>
+        <li><strong>An audit trail with a name on it.</strong> CloudTrail records calls against that user or session, so the AWS side of the story matches the Vault side.</li>
+        <li><strong>Revocation is one call.</strong> <code>vault lease revoke -prefix</code> kills every outstanding credential for a role — the AWS version of dropping a database user.</li>
+        <li><strong>The blast radius is a TTL.</strong> A key that leaks with a one-hour lease is worth one hour of access.</li>
+      </ul>
+      <p>What it does not fix: the engine holds a long-lived AWS credential of its own in <code>aws/config/root</code>, which is why rotating it matters, and why the API reference marks plugin workload identity federation Enterprise, so Vault can skip the static key entirely. Nor can it un-leak a key an application writes to disk. Scope that root identity to exactly what the roles need — the docs publish a policy for it — and give the engine its own dedicated user, never the account root.</p>
+      <p>For the lease model behind this, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/aws" rel="noopener">AWS secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/aws" rel="noopener">AWS secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/get-started/available-editions" rel="noopener">Available Vault editions</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-transit" aria-labelledby="subtab-eng-transit" hidden>
     <!-- eng:transit -->
