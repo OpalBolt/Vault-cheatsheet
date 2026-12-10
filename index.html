@@ -33,6 +33,7 @@
     <button class="tab" role="tab" id="tab-replication" aria-controls="view-replication" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">10</span>Resilience</button>
     <button class="tab" role="tab" id="tab-observability" aria-controls="view-observability" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">11</span>Observability</button>
     <button class="tab" role="tab" id="tab-operations" aria-controls="view-operations" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">12</span>Operations</button>
+    <button class="tab" role="tab" id="tab-engines" aria-controls="view-engines" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">13</span>Secrets engines</button>
   </nav>
 </aside>
 
@@ -3499,6 +3500,66 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     <section class="block">
       <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/concepts/user-lockout" rel="noopener">User lockout</a>, <a href="https://developer.hashicorp.com/vault/docs/configuration/user-lockout" rel="noopener">User lockout configuration</a>, <a href="https://developer.hashicorp.com/vault/api-docs/system/user-lockout" rel="noopener">/sys/locked-users API</a>, <a href="https://developer.hashicorp.com/vault/docs/commands/auth/tune" rel="noopener">auth tune</a>, <a href="https://developer.hashicorp.com/vault/docs/internals/telemetry/metrics/core-system" rel="noopener">Core system metrics</a>.</p>
     </section>
+    </div>
+  </section>
+
+  <!-- View 13: Secrets engines -->
+  <section class="panel" role="tabpanel" id="view-engines" aria-labelledby="tab-engines" hidden>
+    <header class="view-head">
+      <h2 class="view-title">Secrets engines</h2>
+      <p class="lede">A secrets engine is a component mounted at a path that stores or generates secrets. One page per engine: what it does, how it works, why it exists, and whether it needs a paid Vault.</p>
+    </header>
+
+    <div class="subtabs" role="tablist" aria-label="Secrets engine pages">
+      <button class="subtab" role="tab" id="subtab-eng-kv" aria-controls="subview-eng-kv" aria-selected="true" tabindex="0">KV</button>
+      <button class="subtab" role="tab" id="subtab-eng-cubbyhole" aria-controls="subview-eng-cubbyhole" aria-selected="false" tabindex="-1">Cubbyhole</button>
+      <button class="subtab" role="tab" id="subtab-eng-database" aria-controls="subview-eng-database" aria-selected="false" tabindex="-1">Database</button>
+      <button class="subtab" role="tab" id="subtab-eng-pki" aria-controls="subview-eng-pki" aria-selected="false" tabindex="-1">PKI</button>
+      <button class="subtab" role="tab" id="subtab-eng-aws" aria-controls="subview-eng-aws" aria-selected="false" tabindex="-1">AWS</button>
+      <button class="subtab" role="tab" id="subtab-eng-transit" aria-controls="subview-eng-transit" aria-selected="false" tabindex="-1">Transit</button>
+      <button class="subtab" role="tab" id="subtab-eng-ssh" aria-controls="subview-eng-ssh" aria-selected="false" tabindex="-1">SSH</button>
+      <button class="subtab" role="tab" id="subtab-eng-gcp" aria-controls="subview-eng-gcp" aria-selected="false" tabindex="-1">Google Cloud</button>
+      <button class="subtab" role="tab" id="subtab-eng-azure" aria-controls="subview-eng-azure" aria-selected="false" tabindex="-1">Azure</button>
+      <button class="subtab" role="tab" id="subtab-eng-transform" aria-controls="subview-eng-transform" aria-selected="false" tabindex="-1">Transform</button>
+      <button class="subtab" role="tab" id="subtab-eng-kmip" aria-controls="subview-eng-kmip" aria-selected="false" tabindex="-1">KMIP</button>
+      <button class="subtab" role="tab" id="subtab-eng-keyring" aria-controls="subview-eng-keyring" aria-selected="false" tabindex="-1">Secrets keyring</button>
+    </div>
+
+    <div class="subview" role="tabpanel" id="subview-eng-kv" aria-labelledby="subtab-eng-kv">
+    <!-- eng:kv -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-cubbyhole" aria-labelledby="subtab-eng-cubbyhole" hidden>
+    <!-- eng:cubbyhole -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-database" aria-labelledby="subtab-eng-database" hidden>
+    <!-- eng:database -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-pki" aria-labelledby="subtab-eng-pki" hidden>
+    <!-- eng:pki -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-aws" aria-labelledby="subtab-eng-aws" hidden>
+    <!-- eng:aws -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-transit" aria-labelledby="subtab-eng-transit" hidden>
+    <!-- eng:transit -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-ssh" aria-labelledby="subtab-eng-ssh" hidden>
+    <!-- eng:ssh -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-gcp" aria-labelledby="subtab-eng-gcp" hidden>
+    <!-- eng:gcp -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-azure" aria-labelledby="subtab-eng-azure" hidden>
+    <!-- eng:azure -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-transform" aria-labelledby="subtab-eng-transform" hidden>
+    <!-- eng:transform -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-kmip" aria-labelledby="subtab-eng-kmip" hidden>
+    <!-- eng:kmip -->
+    </div>
+    <div class="subview" role="tabpanel" id="subview-eng-keyring" aria-labelledby="subtab-eng-keyring" hidden>
+    <!-- eng:keyring -->
     </div>
   </section>
 
