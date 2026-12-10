@@ -4471,7 +4471,84 @@ vault write kmip/scope/storage/role/arrays/credential/revoke serial_number=69375
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-keymgmt" aria-labelledby="subtab-eng-keymgmt" hidden>
-    <!-- eng:keymgmt -->
+    <section class="block">
+      <h2>Key management</h2>
+      <div class="callout ent"><strong>Enterprise/HCP only:</strong> the first paragraph of the Key Management docs page is "Key management secrets engine requires Vault Enterprise with the Advanced Data Protection (ADP) module", and the AWS KMS provider page repeats it. ADP is an add-on module on an Enterprise license, and no Community edition includes it. HCP Vault Dedicated carries the same requirement: the tiers page puts Advanced Data Protection in the Standard tier, not Development or Essentials. Open source Vault has no <code>keymgmt</code> mount type — it is not in the builtin backend list, so <code>vault secrets enable keymgmt</code> falls through to the plugin catalog, finds nothing, and fails with a plugin-not-found error along the lines of <code>plugin not found in the catalog: keymgmt</code>, mounting nothing. A <code>vault server -dev</code> from the community binary therefore cannot run a single command on this page. An Enterprise dev server with an ADP license can enable the engine and create keys, but every step from the KMS provider write onward needs real cloud credentials.</div>
+      <p>Key Management runs the lifecycle of encryption keys that live in a cloud key service — AWS KMS, Azure Key Vault, GCP Cloud KMS. Vault generates the key, keeps the original copy, and imports a copy into the provider's key store. You rotate in one place, and the new version appears in the provider as well.</p>
+      <p>The crypto happens at the provider, through its native API. Your applications call AWS KMS or Azure Key Vault exactly as they always have; Vault is not in the data path and never sees a ciphertext.</p>
+      <pre><code>vault secrets enable keymgmt
+vault secrets enable -path=keys keymgmt</code></pre>
+      <p>Paths under the default mount:</p>
+      <ul>
+        <li><code>keymgmt/key/&lt;name&gt;</code> — a key Vault owns: its type, its versions, <code>min_enabled_version</code>, <code>deletion_allowed</code>. <code>keymgmt/key</code> lists them.</li>
+        <li><code>keymgmt/key/&lt;name&gt;/rotate</code> — create the next key version.</li>
+        <li><code>keymgmt/key/&lt;name&gt;/kms</code> — which KMS provider resources hold a copy of this key.</li>
+        <li><code>keymgmt/kms/&lt;name&gt;</code> — a KMS provider resource: where keys get distributed to and managed.</li>
+        <li><code>keymgmt/kms/&lt;name&gt;/key/&lt;name&gt;</code> — the distribution itself, and reading back what the provider holds.</li>
+        <li><code>keymgmt/kms/&lt;name&gt;/key/&lt;name&gt;/replicate</code> — AWS only: copy the key into the other regions named at key creation.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Three objects, in this order: a key, a KMS provider, then a distribution that ties one to the other. A key starts as a general-purpose key inside Vault and behaves like nothing in particular until it is distributed.</p>
+      <pre><code>vault write keymgmt/key/example-key type=rsa-2048</code></pre>
+      <p>The type is fixed at creation and cannot be changed: <code>aes256-gcm96</code>, <code>rsa-2048</code>, <code>rsa-3072</code>, <code>rsa-4096</code>, <code>ecdsa-p256</code>, <code>ecdsa-p384</code> or <code>ecdsa-p521</code>. Not every type fits every provider — <code>aes256-gcm96</code> works on AWS KMS and GCP Cloud KMS but not Azure, RSA works on Azure and GCP but not AWS, ECDSA only on GCP, and <code>ecdsa-p521</code> is accepted by no provider at all.</p>
+      <p>A KMS provider resource is a destination. It takes a <code>provider</code>, a <code>key_collection</code> meaning "where in that provider", and a set of <code>credentials</code> whose key names differ per provider. The first two are immutable after creation.</p>
+      <pre><code>vault write keymgmt/kms/example-kms \
+    provider=awskms \
+    key_collection=us-west-1 \
+    credentials=access_key="ASIADJO3WTX6..." \
+    credentials=secret_key="bCiYmNroLxLmPN..."</code></pre>
+      <p>The provider values are <code>awskms</code>, <code>azurekeyvault</code> and <code>gcpckms</code>. Azure wants <code>client_id</code>, <code>client_secret</code> and <code>tenant_id</code>; GCP wants <code>service_account_file</code>, a path readable on the Vault host. Credentials are optional as fields, and the fallbacks differ per provider: AWS tries the fields, then environment variables, then the shared credentials file, then an EC2 or ECS instance role; GCP tries the <code>GOOGLE_CREDENTIALS</code> variable before the field, then application default credentials. The principal needs permission to create, import into, enable, disable and delete keys in that collection: for AWS the documented minimum runs <code>kms:CreateKey</code>, <code>kms:GetParametersForImport</code>, <code>kms:ImportKeyMaterial</code>, <code>kms:EnableKey</code>, <code>kms:DisableKey</code>, <code>kms:ScheduleKeyDeletion</code>, <code>kms:TagResource</code> and the alias calls.</p>
+      <p>Distribution is a separate write, and it is where the key material travels. Vault wraps the copy using the provider's own key import specification — AWS Bring Your Own Key, Azure Key Vault import, GCP import — so it is never sent in the clear. <code>purpose</code> says what the key may be used for at the provider; <code>protection</code> says where the operations run.</p>
+      <pre><code>vault write keymgmt/kms/example-kms/key/example-key \
+    purpose="encrypt,decrypt" \
+    protection=hsm</code></pre>
+      <p><code>purpose</code> accepts <code>encrypt</code>, <code>decrypt</code>, <code>sign</code>, <code>verify</code>, <code>wrap</code> and <code>unwrap</code>, with at least one required. <code>protection</code> is <code>hsm</code> (the default) or <code>software</code>. Both are fixed once the key is distributed. Read the path back to see what the provider actually holds — the provider-side key name carries a timestamp, and each version maps to the provider's own version ID:</p>
+      <pre><code>vault read keymgmt/kms/example-kms/key/example-key
+
+Key           Value
+---           -----
+name          example-key-1699999999
+protection    hsm
+purpose       [encrypt decrypt]
+versions      map[1:c96a8956194f4632bc3837b64a1b45b1]</code></pre>
+      <p>The docs note that a key is distributed to a single KMS provider resource at a time, so the path names the pair explicitly rather than a list of targets. The one exception is AWS multi-region: name <code>replica_regions</code> at key creation, distribute to the primary region, then call <code>replicate</code>. Only <code>aes256-gcm96</code> supports it, the regions cannot be changed later, and the credentials need <code>kms:ReplicateKey</code> and <code>kms:DescribeKey</code> on top of the rest.</p>
+      <pre><code>vault write keymgmt/key/example-key \
+    type=aes256-gcm96 \
+    replica_regions="us-east-1,eu-west-1"
+vault write keymgmt/kms/example-kms/key/example-key purpose=encrypt,decrypt
+vault write -f keymgmt/kms/example-kms/key/example-key/replicate</code></pre>
+      <p>Rotation is one command and covers both sides. It adds a version in Vault and imports that version's material into the KMS provider holding a copy, then makes the new version current there.</p>
+      <pre><code>vault write -f keymgmt/key/example-key/rotate</code></pre>
+      <p>In AWS this uses manual rotation, because keys with imported material are not eligible for AWS's automatic rotation. Applications must therefore reference the alias, which is always <code>hashicorp/&lt;key_name&gt;-&lt;unix_timestamp&gt;</code>, not a key ID that changes on rotation.</p>
+      <p>Old versions are switched off rather than deleted. Everything below <code>min_enabled_version</code> stops working for cryptographic operations at the provider; <code>0</code> re-enables all of them.</p>
+      <pre><code>vault write keymgmt/key/example-key min_enabled_version=2</code></pre>
+      <p>There are two levels of removal. Deleting the distributed path removes the key from the provider only — Vault keeps its copy and can redistribute it later. Deleting the key itself needs the copy gone from every provider and <code>deletion_allowed=true</code> set first.</p>
+      <pre><code>vault delete keymgmt/kms/example-kms/key/example-key
+vault write keymgmt/key/example-key deletion_allowed=true
+vault delete keymgmt/key/example-key</code></pre>
+      <p>Nothing here is leased. No path returns a secret with a TTL, so there is no lease to renew or revoke: access is Vault policy on the paths above, and the lifecycle is explicit commands rather than expiry.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>Most teams end up with keys in a cloud KMS for reasons they cannot argue with: an auditor or a contract says key material stays in the provider, or a client library only speaks the provider's API. Those keys are then created by hand, in a console, per region and per provider, rotated by whoever remembers, and invisible outside that one account.</p>
+      <p>Key Management keeps the compliance answer and replaces the hand work. The key material sits in the provider, applications keep using the native SDK, and Vault becomes the one place that creates, versions, rotates and retires it — across AWS, Azure and GCP with the same commands and the same audit trail.</p>
+      <ul>
+        <li><strong>One rotation command, many providers.</strong> Instead of three consoles, one write per key, and old versions actually get disabled because it costs nothing.</li>
+        <li><strong>Access control in one place.</strong> Who may rotate, distribute or delete is a Vault policy on a path, not an IAM change in each cloud account.</li>
+        <li><strong>One audit trail.</strong> Every lifecycle event lands in Vault's audit devices alongside the rest of your Vault activity.</li>
+        <li><strong>Durability.</strong> Vault holds the original key material, so a distribution can be recreated, a key can be redistributed to a rebuilt account, and a provider-side deletion is recoverable while Vault still has the key.</li>
+      </ul>
+      <p>Do not confuse it with Transit. Transit keeps key material inside Vault and does the encryption there, so plaintext or ciphertext passes through Vault on every call. Key Management pushes a copy outward and stays out of the data path; it is for when the provider must hold the key. The other Enterprise neighbour, KMIP, is a different job again: it serves keys to storage and backup hardware over a KMIP socket.</p>
+      <p>For the mount and lease basics it builds on, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/key-management" rel="noopener">Key management secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/key-management" rel="noopener">Key Management API</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/key-management/awskms" rel="noopener">Key management with AWS KMS</a>, <a href="https://developer.hashicorp.com/hcp/docs/vault/tiers-and-features" rel="noopener">HCP Vault Dedicated tiers</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-kubernetes" aria-labelledby="subtab-eng-kubernetes" hidden>
     <section class="block">
