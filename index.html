@@ -3671,7 +3671,83 @@ vault unwrap &lt;wrapping_token&gt;</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-database" aria-labelledby="subtab-eng-database" hidden>
-    <!-- eng:database -->
+    <section class="block">
+      <h2>Database</h2>
+      <div class="callout oss"><strong>Open source:</strong> the database secrets engine is built into open source Vault, with dynamic roles and static roles both available in the Community edition. The editions table lists dynamic secrets engines as a Community feature, and the docs state that as of Vault 1.6 all databases support dynamic and static roles. Static role rotation by <code>rotation_period</code> or <code>rotation_schedule</code> is also open source. A few extras need Enterprise: the rootless connection workflow, suppressing the first password rotation when a static user is imported, and scheduled rotation of the config's root credential. A <code>vault server -dev</code> has the engine available, but no database to point it at.</div>
+      <p>The database secrets engine issues database credentials on demand. A client reads the creds path for a role, Vault runs SQL against the database to create a user for that client, and hands back a username and password with a lease. When the lease ends, Vault runs SQL again to drop the user.</p>
+      <p>The engine is a plugin host. Built-in plugins cover PostgreSQL, MySQL/MariaDB, MSSQL, Oracle, MongoDB, Cassandra, Redis, Snowflake and others; each one owns the SQL or API calls for that database. Nothing works until you give it a connection to a real database.</p>
+      <pre><code>vault secrets enable database</code></pre>
+      <p>Key paths under the mount:</p>
+      <ul>
+        <li><code>database/config/&lt;name&gt;</code> — one connection: plugin, URL, and the privileged user Vault logs in as.</li>
+        <li><code>database/roles/&lt;name&gt;</code> — a dynamic role: the SQL that creates a user.</li>
+        <li><code>database/creds/&lt;role&gt;</code> — read it to get a new leased user.</li>
+        <li><code>database/static-roles/&lt;name&gt;</code> — a static role: an existing user whose password Vault rotates.</li>
+        <li><code>database/static-creds/&lt;name&gt;</code> — the current password of that user, with no lease.</li>
+        <li><code>database/rotate-root/&lt;name&gt;</code> and <code>database/rotate-role/&lt;name&gt;</code> — force a rotation now.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>First, configure a connection. Vault needs a database user of its own, with the rights to create and drop other users. The documentation calls this the root user. Put its credentials in the config and reference them in the connection string:</p>
+      <pre><code>vault write database/config/my-postgresql-database \
+    plugin_name="postgresql-database-plugin" \
+    allowed_roles="read-only" \
+    connection_url="postgresql://{{username}}:{{password}}@localhost:5432/appdb" \
+    username="vaultuser" \
+    password="vaultpass"</code></pre>
+      <p><code>allowed_roles</code> limits which roles may use this connection. Then rotate the root user's password so that only Vault knows it:</p>
+      <pre><code>vault write -force database/rotate-root/my-postgresql-database</code></pre>
+      <p>After that the password is gone from Vault's readable config, so keep a separate break-glass account for the database itself.</p>
+      <p>Next, a dynamic role maps a name in Vault to the SQL that creates a user. The plugin fills in <code>{{name}}</code> with a generated username, <code>{{password}}</code> with a generated password, and, where supported, <code>{{expiration}}</code> with the lease expiry:</p>
+      <pre><code>vault write database/roles/read-only \
+    db_name="my-postgresql-database" \
+    creation_statements="CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}'; \
+        GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";" \
+    default_ttl="1h" \
+    max_ttl="24h"</code></pre>
+      <p>The role also accepts <code>revocation_statements</code>, <code>renew_statements</code> and <code>rollback_statements</code> to override what the plugin runs on revoke, renew and a failed create. Most plugins drop the user for you.</p>
+      <p>A client reads the role and gets a dynamic secret:</p>
+      <pre><code>vault read database/creds/read-only
+
+Key                Value
+---                -----
+lease_id           database/creds/read-only/2f6a614c-4aa2-7b19-24b9-ad944a8d4de6
+lease_duration     1h
+lease_renewable    true
+password           SsnoaA-8Tv4t34f41baD
+username           v-vaultuse-read-only-x</code></pre>
+      <p>The username is new every read, so each client has its own database user and its own audit trail. The lease bounds the credentials: Vault can renew it up to <code>max_ttl</code>, and when it expires or is revoked, Vault deletes the database user.</p>
+      <pre><code>vault lease renew database/creds/read-only/&lt;lease_id&gt;
+vault lease revoke database/creds/read-only/&lt;lease_id&gt;
+vault lease revoke -prefix database/creds/read-only</code></pre>
+      <p>A static role is the other shape. It points at a user that already exists, and Vault rotates that user's password. Vault rotates it once at creation, then on a <code>rotation_period</code> or a cron-style <code>rotation_schedule</code>:</p>
+      <pre><code>vault write database/static-roles/app-user \
+    db_name="my-postgresql-database" \
+    username="appuser" \
+    rotation_period="24h"</code></pre>
+      <p>Read the current password with <code>vault read database/static-creds/app-user</code>. It returns the username, the password, <code>last_vault_rotation</code>, and a <code>ttl</code> counting down to the next rotation. There is no lease and no new user: everyone who can read the path gets the same password, which is what you want when an application account must survive restarts.</p>
+      <p>On a bare dev server you can enable the mount, but every step that touches the database fails until <code>config/</code> points somewhere real. A container running PostgreSQL is enough.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>KV stores one password that everybody shares and nobody changes. That is the thing this engine removes.</p>
+      <ul>
+        <li><strong>No shared long-lived password.</strong> Each client gets its own database user, so revoking one client does not break the others.</li>
+        <li><strong>No stale users.</strong> The lease ends and Vault drops the user. There is no cleanup job and no forgotten account with a valid password.</li>
+        <li><strong>An audit trail with a name on it.</strong> The SQL username identifies which instance of which service touched which row.</li>
+        <li><strong>Rotation you do not have to remember.</strong> Static roles keep a fixed account's password changing on a schedule, and root credentials can be rotated on demand.</li>
+        <li><strong>One place to revoke.</strong> <code>vault lease revoke -prefix</code> kills every outstanding credential for a role in one call.</li>
+      </ul>
+      <p>What it does not do: it cannot protect a password that an application writes to disk after reading it, and it depends on a working database connection at exactly the moment a client needs credentials. Plan for the failure, or cache the credential in memory only for its lease.</p>
+      <p>For the lease model behind all of this, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/databases" rel="noopener">Database secrets engine</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/databases/postgresql" rel="noopener">PostgreSQL database secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/databases" rel="noopener">Database secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/tutorials/get-started/available-editions" rel="noopener">Available Vault editions</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-pki" aria-labelledby="subtab-eng-pki" hidden>
     <!-- eng:pki -->
