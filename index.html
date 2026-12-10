@@ -3930,7 +3930,83 @@ vault lease revoke -prefix aws/creds/my-role</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-transit" aria-labelledby="subtab-eng-transit" hidden>
-    <!-- eng:transit -->
+    <section class="block">
+      <h2>Transit</h2>
+      <div class="callout oss"><strong>Open source:</strong> the Transit secrets engine is built into open source Vault, and its docs page carries no page-level Enterprise marker. The badges sit on individual choices instead: the <code>managed_key</code> type, the CMAC types (<code>aes128-cmac</code>, <code>aes192-cmac</code>, <code>aes256-cmac</code>), the post-quantum and hybrid signature types (<code>ml-dsa</code>, <code>hybrid</code>, <code>slh-dsa</code>), the CBC types (<code>aes128-cbc</code>, <code>aes256-cbc</code>), changing a key's algorithm on rotation or import (crypto agility), and one docs sentence about data key sets for envelope encryption. A few sub-options carry a badge as well: Ed25519 signature contexts and prehashed Ed25519ph signing, sealed entropy as a source for random bytes, and exporting a CMAC key. Key import (BYOK), export, backup and restore are not badged. A <code>vault server -dev</code> can exercise everything on this page, because the engine needs nothing outside Vault. What a dev server lacks is persistence: its storage is in memory, so when the server stops the keys go with it and every ciphertext encrypted under them becomes unreadable.</div>
+      <p>Transit is cryptography as a service. An application sends plaintext to Vault, gets ciphertext back, and stores that ciphertext wherever it likes. The key stays inside Vault and never appears in the application, the database, or a config file. Vault does not store the data it handles.</p>
+      <p>The same engine signs and verifies, generates HMACs, hands out data keys for envelope encryption, and returns random bytes. Every one of those is an API call, gated by Vault policy.</p>
+      <pre><code>vault secrets enable transit</code></pre>
+      <p>Paths under the mount:</p>
+      <ul>
+        <li><code>transit/keys/&lt;name&gt;</code> — the named key, its type, and its version history.</li>
+        <li><code>transit/keys/&lt;name&gt;/config</code> — <code>min_decryption_version</code>, <code>min_encryption_version</code>, <code>deletion_allowed</code>, <code>auto_rotate_period</code>.</li>
+        <li><code>transit/keys/&lt;name&gt;/rotate</code> — add a new version to the key ring.</li>
+        <li><code>transit/encrypt/&lt;name&gt;</code>, <code>transit/decrypt/&lt;name&gt;</code>, <code>transit/rewrap/&lt;name&gt;</code> — the everyday operations.</li>
+        <li><code>transit/hmac/&lt;name&gt;</code>, <code>transit/sign/&lt;name&gt;</code>, <code>transit/verify/&lt;name&gt;</code> — integrity and signatures.</li>
+        <li><code>transit/datakey/plaintext/&lt;name&gt;</code> and <code>transit/datakey/wrapped/&lt;name&gt;</code> — a fresh data key, encrypted under the named key.</li>
+        <li><code>transit/export/&lt;type&gt;/&lt;name&gt;</code>, <code>transit/backup/&lt;name&gt;</code>, <code>transit/restore</code> — key material leaving or entering, only for keys that allow it. <code>transit/wrapping_key</code> is the mount's own RSA public key, used to wrap material on import.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>A key is a name plus a type. Create one and Vault generates the material:</p>
+      <pre><code>vault write -f transit/keys/orders</code></pre>
+      <p>The default type is <code>aes256-gcm96</code>. Pass <code>type=</code> to choose another: <code>chacha20-poly1305</code>, <code>ed25519</code>, <code>ecdsa-p256</code>, <code>rsa-2048</code>, <code>hmac</code>, and so on. Symmetric types encrypt and decrypt, RSA also encrypts with its public key, and Ed25519 and the ECDSA types sign. Each key also gets a second, separate HMAC key.</p>
+      <p>Plaintext goes in base64, because the engine handles bytes, not text. What comes back is one string, and the caller stores it:</p>
+      <pre><code>vault write transit/encrypt/orders plaintext=$(base64 &lt;&lt;&lt; "customer 42, card ending 4242")
+
+Key        Value
+---        -----
+ciphertext vault:v1:8SDd3WHDOjf7mq69...</code></pre>
+      <p>The <code>vault:v1:</code> prefix names the key version, so Vault knows which key in the ring to use later. Decryption returns base64 as well:</p>
+      <pre><code>vault write -field=plaintext transit/decrypt/orders ciphertext=vault:v1:8SDd3WHDOjf7mq69... | base64 --decode</code></pre>
+      <p>A policy can grant one application encrypt and decrypt on one key, and nothing else. It never needs a path to <code>keys/</code>, so it cannot read, export, rotate, or delete the key it uses.</p>
+      <p>Rotation adds a version. New plaintext uses the newest version; old ciphertext still names its own and still decrypts:</p>
+      <pre><code>vault write -f transit/keys/orders/rotate
+vault write transit/rewrap/orders ciphertext=vault:v1:8SDd3WHDOjf7mq69...
+ciphertext vault:v2:0VHTTBb2EyyNYHsa...</code></pre>
+      <p>Rewrap decrypts and re-encrypts inside Vault without ever returning plaintext, so a background job can migrate a table while holding only <code>rewrap</code> permission. When the old version is no longer needed, raise the floor and it stops decrypting:</p>
+      <pre><code>vault write transit/keys/orders/config min_decryption_version=2</code></pre>
+      <p>Rotation can also be a schedule, set at creation or changed later. The minimum period is one hour:</p>
+      <pre><code>vault write transit/keys/orders/config auto_rotate_period=720h</code></pre>
+      <p>Key derivation stretches one key into many. With <code>derived=true</code>, every encrypt and decrypt must carry a base64 <code>context</code>, and the engine derives a subkey from it. The same named key then serves every tenant or field separately, and a context mix-up fails to decrypt instead of silently reading someone else's data. Add <code>convergent_encryption=true</code>, also with derivation on, and identical plaintext plus context produce identical ciphertext — the way to keep equality lookups on encrypted columns, at the cost of leaking equality by design.</p>
+      <pre><code>vault write transit/keys/tenant type=aes256-gcm96 derived=true
+vault write transit/encrypt/tenant plaintext=$(base64 &lt;&lt;&lt; "row data") context=$(base64 &lt;&lt;&lt; "tenant-a")</code></pre>
+      <p>Signing and HMACs use the same key ring and take the hash as the last path segment. Signing needs a key type that can sign; HMACs work with every type, because each key carries its own HMAC key.</p>
+      <pre><code>vault write -f transit/keys/signing type=ecdsa-p256
+vault write transit/sign/signing/sha2-512 input=$(base64 &lt;&lt;&lt; "payload")
+signature vault:v1:MEUCIQD...
+
+vault write transit/verify/signing/sha2-512 input=$(base64 &lt;&lt;&lt; "payload") signature=vault:...
+valid     true</code></pre>
+      <p>Keys are not exportable by default, and that is the point. Decide deliberately, because once the flag is on it cannot be turned off again. Export is the escape hatch for migration or for using the key outside Vault; backup is the escape hatch for disaster recovery, and it needs its own flag:</p>
+      <pre><code>vault write transit/keys/legacy exportable=true allow_plaintext_backup=true
+vault read transit/export/encryption-key/legacy
+vault read -field=backup transit/backup/legacy &gt; legacy.backup
+vault write transit/restore backup=@legacy.backup</code></pre>
+      <p>A backup holds the configuration, every key version, and the HMAC key, all in plaintext — treat the file as the key itself. Restore refuses to overwrite an existing name unless you pass <code>force=true</code>. Import is the other direction: read the mount's 4096-bit RSA wrapping key at <code>transit/wrapping_key</code>, wrap the key material with it, and post the result to <code>transit/keys/&lt;name&gt;/import</code>. Vault's own recommendation is to let Transit generate the key instead, and import only when the key already exists in an HSM or another system.</p>
+      <p>Deleting is deliberately awkward. Turn on <code>deletion_allowed</code> on the key config first, then delete. Until then, a stray <code>vault delete</code> cannot destroy data. And once a non-exportable key is gone, the ciphertext it protected is gone too.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>KV hands an application a secret. Transit hands it a ciphertext the application can keep, and never the key. That single move deletes a whole class of problems:</p>
+      <ul>
+        <li><strong>No crypto code in every service.</strong> No library choices, no modes, no nonces, no "we'll add encryption later". The hard part is one API call and one base64 encode.</li>
+        <li><strong>No key on the application host.</strong> A stolen database dump, a leaked backup, or a copied .env yields ciphertext. There is no key to find because there is no key there.</li>
+        <li><strong>Rotation is a policy, not a redeploy.</strong> <code>rotate</code> adds a version, <code>rewrap</code> upgrades stored values, and no application changes. Without Transit, rotating a key means a migration project and a coordinated release.</li>
+        <li><strong>Old ciphertext can be retired.</strong> <code>min_decryption_version</code> makes obsolete ciphertext undecryptable even for someone holding it, while still allowing an emergency rollback.</li>
+        <li><strong>One audit trail for every crypto operation.</strong> Each encrypt, decrypt, sign, and export is a request with an identity attached, so the audit device records who used which key when.</li>
+        <li><strong>Least privilege inside the crypto.</strong> Most services get encrypt and decrypt. A migration job gets rewrap only. Only operators touch the key ring.</li>
+      </ul>
+      <p>What it does not do: it is not storage, so you still need a database for the ciphertext. It does not protect plaintext on the wire — that is TLS to Vault — and it does not stop an application from logging what it just encrypted. It also makes Vault a hard dependency of every write path, so latency and availability now matter to the application, and a lost non-exportable key means lost data. Back up keys you cannot afford to lose (that needs <code>allow_plaintext_backup</code> on the key), and keep the mount's storage as durable as the data it protects.</p>
+      <p>The engine's own sizing advice: rotate an AES-GCM key before about 2^32 encryptions under one version, following NIST SP 800-38D. Estimate the rate and set <code>auto_rotate_period</code> accordingly.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/transit" rel="noopener">Transit secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/transit" rel="noopener">Transit secrets engine API</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/transit/cookbook/share-transit-keys" rel="noopener">Share transit keys between mounts and clusters</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-ssh" aria-labelledby="subtab-eng-ssh" hidden>
     <!-- eng:ssh -->
