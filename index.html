@@ -3529,7 +3529,64 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
     <!-- eng:kv -->
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-cubbyhole" aria-labelledby="subtab-eng-cubbyhole" hidden>
-    <!-- eng:cubbyhole -->
+    <section class="block">
+      <h2>Cubbyhole</h2>
+      <div class="callout oss"><strong>Open source:</strong> the cubbyhole engine is built into open source Vault. It is enabled by default, so it is already mounted at <code>cubbyhole/</code> before you do anything, and Vault does not let you disable it, move it, or mount it a second time. A <code>vault server -dev</code> has it from the first boot.</div>
+      <p>Cubbyhole is private scratch storage that belongs to one token. Paths are scoped to the token that makes the request, so no other token can read what you write. There are no roles, no configuration, and no leases: you write a key, you read it back with the same token, and the data dies with the token.</p>
+      <p>There is no enable command to run. Check that the mount is there:</p>
+      <pre><code>vault secrets list
+
+Path          Type         Accessor            Description
+----          ----         --------            -----------
+cubbyhole/    cubbyhole    cubbyhole_xxxx      per-token private secret storage
+secret/       kv           kv_xxxx             key/value secret storage</code></pre>
+      <p><code>vault secrets disable cubbyhole/</code> fails, because Vault protects that mount. The same command on <code>secret/</code> succeeds.</p>
+      <p>Key paths are whatever you choose under <code>cubbyhole/</code>: <code>cubbyhole/&lt;path&gt;</code> takes read, write, list, and delete. There is no <code>config/</code> and no <code>roles/</code>, because there is nothing to configure.</p>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Every token gets its own view of the same namespace. Write any path with any key/value pairs, then read it back:</p>
+      <pre><code>vault write cubbyhole/app token=abc123
+vault read cubbyhole/app
+
+Key      Value
+---      -----
+token    abc123</code></pre>
+      <p>A second write to the same path replaces the whole value. There is no versioning and no merge. List what a token holds, then delete one entry:</p>
+      <pre><code>vault list cubbyhole/
+vault delete cubbyhole/app</code></pre>
+      <p>Nothing here is leased. The read response carries <code>lease_duration: 0</code>, because the data has no TTL of its own — it lives exactly as long as the token that wrote it. When that token expires or is revoked, Vault destroys the stored data with it.</p>
+      <p>Prove the scoping with a second token:</p>
+      <pre><code>vault write cubbyhole/app token=abc123
+SECOND=$(vault token create -ttl=5m -field=token)
+VAULT_TOKEN=$SECOND vault read cubbyhole/app</code></pre>
+      <p>The last read fails: that path holds nothing for the second token. The first token's data is not hidden behind a policy — it is simply not in this token's view, and no policy can put it there.</p>
+      <p>Access still runs through policy. The built-in <code>default</code> policy, attached to every token unless you drop it, allows a token to use its own cubbyhole; <code>vault token create -no-default-policy</code> hands out a token that cannot. Read the exact rules with <code>vault read sys/policy/default</code>.</p>
+      <div class="callout"><strong>Practice note:</strong> batch tokens have no cubbyhole. The token type comparison table on the Tokens page answers "Has Cubbyhole: No" for batch tokens, so a workload that logs in with a batch token — a Kubernetes service account token, for example — cannot use this engine until it holds a service token.</div>
+      <p>What people mostly use cubbyhole for is response wrapping. Ask Vault to wrap a response and it stores the real response in the cubbyhole of a new single-use token, then hands you that token instead:</p>
+      <pre><code>vault write -wrap-ttl=120s auth/token/create policies=app-read
+vault unwrap &lt;wrapping_token&gt;</code></pre>
+      <p>The wrap reply carries the new token, its TTL, its creation time, its creation path, and an accessor. Whoever holds the token sends it to <code>vault unwrap</code> and gets the original response — here, a new token carrying the <code>app-read</code> policy — and the wrapping token is spent.</p>
+      <p>Three properties make this safer than mailing a secret around. The wrapping token is single-use, so only one party can ever open it and a second attempt fails loudly. It carries its own short TTL, so if the receiver never arrives the data expires instead of lingering. And the receiver can look the token up at <code>sys/wrapping/lookup</code> before unwrapping to check its creation time, creation path, and TTL.</p>
+      <p>The same flag works on a plain read: <code>vault read -wrap-ttl=5m cubbyhole/app</code> wraps that response too. HashiCorp's own guidance is worth copying: if the creation path you find is not the one you expect — especially if it starts with <code>cubbyhole/</code> or <code>sys/wrapping/wrap</code> — the value may have been read and re-wrapped, so investigate.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>KV storage is shared and long-lived. A policy grants a reader access to a path, and the secret sits there until somebody deletes it. Cubbyhole makes the opposite trade: the data belongs to a token, dies with the token, and no policy can widen that.</p>
+      <ul>
+        <li><strong>No orphaned secrets.</strong> Forget to clean up and token expiry does it for you.</li>
+        <li><strong>No cross-token read to misconfigure.</strong> There is no path on which to accidentally grant another team access.</li>
+        <li><strong>A safe relay.</strong> Wrapping keeps the value out of logs, tickets, and shell history, and bounds how long it is exposed.</li>
+      </ul>
+      <p>That is a narrow tool. Cubbyhole has no versions, no metadata, no compare-and-swap, and no undo: lose or revoke the token and the data is gone. Keep durable secrets in KV and use cubbyhole only for values with the same lifetime as the token holding them — an intermediate result in a workflow, a bootstrap value, a wrapped handoff.</p>
+      <p>Wrapping TTLs are bounded too: a policy can set <code>min_wrapping_ttl</code> and <code>max_wrapping_ttl</code> on a path, so the two minutes you ask for may not be allowed. On leases in general, see <a href="#ops-leases">Lease time</a> and <a href="#compare">Static vs dynamic</a>.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/cubbyhole" rel="noopener">Cubbyhole secrets engine</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/cubbyhole" rel="noopener">Cubbyhole API</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/response-wrapping" rel="noopener">Response wrapping</a>, <a href="https://developer.hashicorp.com/vault/docs/concepts/tokens" rel="noopener">Tokens</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-database" aria-labelledby="subtab-eng-database" hidden>
     <!-- eng:database -->
