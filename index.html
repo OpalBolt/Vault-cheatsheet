@@ -4300,7 +4300,104 @@ vault lease revoke -prefix azure/creds/web-reader</code></pre>
     </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-transform" aria-labelledby="subtab-eng-transform" hidden>
-    <!-- eng:transform -->
+    <section class="block">
+      <h2>Transform</h2>
+      <div class="callout ent"><strong>Enterprise/HCP only:</strong> the Transform docs page carries the Enterprise badge and the line "Appropriate Vault Enterprise license or HCP Vault Dedicated cluster required". Its first sentence is "Transform secrets engine requires Vault Enterprise with the Advanced Data Protection Transform (ADP-Transform) module". On HCP Vault Dedicated the engine is Standard tier only: the tiers table ticks Transform for Standard and crosses it out for Development and Essentials, and the cluster limits page adds that external storage for tokenization is not supported there. There is no Community form of this engine and no free-standing edition: a license key needs a Vault Enterprise binary, evaluation or not, and the license page lists a Trial key type. Open source Vault has no <code>transform</code> mount type. It is missing from the open-source builtin engine list, so <code>vault secrets enable transform</code> fails with a 400 and <code>plugin not found in the catalog: transform</code>, and mounts nothing. A <code>vault server -dev</code> from the community binary therefore cannot run a single command on this page; an Enterprise dev server with an ADP-Transform license can run all of them, because nothing here needs outside infrastructure unless you point tokenization at an external SQL store.</div>
+      <p>Transform rewrites a value so it keeps its shape. A 16-digit card number comes back as 16 digits. A nine-digit national ID comes back as nine digits. The value is protected, the column type still fits, and the downstream system that validates length or width keeps working.</p>
+      <p>It offers three transformation types. <strong>Format-preserving encryption</strong> (FPE) is reversible and length-preserving. <strong>Masking</strong> replaces characters and is irreversible. <strong>Tokenization</strong> swaps the value for an unrelated Base58 token and is stateful — Vault keeps the mapping, so the token decodes only while that record exists.</p>
+      <pre><code>vault secrets enable transform</code></pre>
+      <p>Paths under the mount:</p>
+      <ul>
+        <li><code>transform/role/&lt;name&gt;</code> — a role, which is just the list of transformations that may be used together.</li>
+        <li><code>transform/transformations/&lt;type&gt;/&lt;name&gt;</code> — the transformation itself; <code>&lt;type&gt;</code> is <code>fpe</code>, <code>masking</code> or <code>tokenization</code>.</li>
+        <li><code>transform/template/&lt;name&gt;</code> — the regex that says which characters get transformed and how the result is formatted.</li>
+        <li><code>transform/alphabet/&lt;name&gt;</code> — the character set the input and the FPE output may use.</li>
+        <li><code>transform/encode/&lt;role&gt;</code>, <code>transform/decode/&lt;role&gt;</code>, <code>transform/decode/&lt;role&gt;/&lt;decode_format&gt;</code> — the everyday operations.</li>
+        <li><code>transform/tokenization/keys/&lt;transformation&gt;</code> — the keyring for a tokenization transformation, with <code>config</code>, <code>rotate</code> and <code>trim</code> below it.</li>
+        <li><code>transform/validate/&lt;role&gt;</code>, <code>transform/tokenized/&lt;role&gt;</code>, <code>transform/tokens/&lt;role&gt;</code>, <code>transform/metadata/&lt;role&gt;</code> — tokenization only: is this token still valid, does this plaintext already have one, which token, and what metadata. <code>tokens</code> answers only for a convergent transformation, or an exportable one backed by an external store.</li>
+        <li><code>transform/stores/&lt;name&gt;</code> and <code>/schema</code> — an external PostgreSQL, MySQL or MSSQL store for tokenization state instead of Vault's own storage.</li>
+        <li><code>transform/rewrap/&lt;role&gt;</code> — decode under one FPE transformation and re-encode under another. <code>transform/wrapping_key</code> is the 4096-bit RSA public key used to wrap key material on import.</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <h2>How it works</h2>
+      <p>Nothing works until three things exist: a template that finds the value, a transformation that names the template, and a role that groups the transformations an application may use. Tokenization is the exception, because it ignores templates and matches any input. A transformation is only usable by a role listed in its <code>allowed_roles</code>, so the role is a real authorization boundary, not a label.</p>
+      <p>A template is regex plus formatting. Capture groups mark the characters to transform; anything outside them is copied through untouched. <code>encode_format</code> normalises the output, and <code>decode_formats</code> defines shortcuts like "give me only the last four". Both formatting fields apply to FPE only.</p>
+      <pre><code>vault write transform/template/ccn \
+    type=regex \
+    pattern='(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})' \
+    encode_format='$1-$2-$3-$4' \
+    decode_formats=last-four='$4' \
+    alphabet=numerics
+
+vault write transform/alphabet/numerics alphabet="0123456789"</code></pre>
+      <p>Templates and alphabets are optional: the templates <code>builtin/creditcardnumber</code> and <code>builtin/socialsecuritynumber</code>, and the alphabets <code>builtin/numeric</code>, <code>builtin/alphalower</code>, <code>builtin/alphanumeric</code> and their siblings, ship with the engine. A custom alphabet holds between 2 and 65536 unique characters, and <code>builtin/</code> is reserved.</p>
+      <p>FPE transformations take a <code>tweak_source</code>. <code>supplied</code> is the default and expects you to send a base64 tweak with every call. <code>internal</code> generates one tweak per transformation and never returns it, which is convenient but weaker if your values repeat. <code>generated</code> mints a tweak per encode and hands it back — you must store it, because decoding needs it.</p>
+      <pre><code>vault write transform/transformations/fpe/ccn-fpe \
+    template=ccn \
+    tweak_source=internal \
+    allowed_roles=payments
+
+vault write transform/role/payments transformations=ccn-fpe</code></pre>
+      <p>Now encode and decode. A role with more than one transformation needs <code>transformation=</code> on the call.</p>
+      <pre><code>vault write transform/encode/payments value=1111-2222-3333-4444
+Key              Value
+---              -----
+encoded_value    9300-3376-4943-89...
+
+vault write transform/decode/payments value=9300-3376-4943-89...
+Key              Value
+---              -----
+decoded_value    1111-2222-3333-4444
+
+vault write transform/decode/payments/last-four value=9300-3376-4943-89...
+Key              Value
+---              -----
+decoded_value    4444</code></pre>
+      <p>FF3-1 is the algorithm people know, and the docs have moved past it: as of Vault 2.2.0 FF3-1 is deprecated because of a weakness in its tweak schedule, every new FPE transformation uses FF1, and existing FF3-1 transformations still encode and decode but no new ones can be created. Migration is <code>rewrap</code>. Create the FF1 transformation, then decode with the old one and re-encode with the new one, without ever returning plaintext:</p>
+      <pre><code>vault write transform/rewrap/payments \
+    value=9300-3376-4943-89... \
+    decode_transformation=ccn-ff3 \
+    transformation=ccn-fpe</code></pre>
+      <p>The role has to be allowed to use both transformations, and both must be FPE.</p>
+      <p>Masking is the short one. No key, no tweak, no decode — the captured characters become the masking character:</p>
+      <pre><code>vault write transform/transformations/masking/ccn-mask \
+    template=ccn \
+    masking_character='*' \
+    allowed_roles=payments</code></pre>
+      <p>Tokenization is the one with state. Encode writes a mapping to storage; the token is Base58, unrelated in length to the input, and carries its own expiration. Give it a TTL that matches the data's real lifetime, because tokens default to living forever. <code>mapping_mode=default</code> keeps the stored mapping opaque: even the transform key plus Vault's storage does not recover the plaintext, because the token itself is never stored. <code>exportable</code> exists only for the emergency case where operators must dump every plaintext, and it is weaker by design. <code>convergent=true</code> makes the same plaintext and expiration return the same token, which is how you keep joins and equality lookups working, at the cost of leaking equality.</p>
+      <pre><code>vault write transform/transformations/tokenization/ccn-token \
+    mapping_mode=default \
+    max_ttl=8760h \
+    allowed_roles=payments
+
+vault write transform/encode/payments value=1111-2222-3333-4444 \
+    transformation=ccn-token ttl=8760h metadata=dept=cards
+encoded_value    Q4tYgFXHxURXf9MLekG82...
+
+vault write transform/decode/payments value=Q4tYgFXHxURXf9MLekG82... transformation=ccn-token
+vault write transform/metadata/payments value=Q4tYgFXHxURXf9MLekG82... transformation=ccn-token</code></pre>
+      <p>Tokenization state is a real write per encode, so it runs on the primary and secondary reads are eventually consistent — the docs say so plainly. An external SQL store removes that ceiling and lets all nodes take part, DR secondaries excepted; point a transformation at more than one store and Vault writes to all of them, which is how a zero-downtime store migration is done. Keys rotate on the keyring, with <code>min_decryption_version</code> as the floor and <code>auto_rotate_period</code> (one hour minimum) as the schedule. <code>snapshot</code> and <code>restore</code> move state, and <code>export-decoded</code> is the exportable-mode escape hatch.</p>
+      <p>Deletion is guarded while anything depends on the parts. A transformation cannot go while a role uses it, a template or store cannot go while a transformation uses it, an alphabet cannot go while a template uses it, and a transformation also needs <code>deletion_allowed=true</code>. Deleting it deletes its key, which makes everything it encoded unreadable. There are no leases here: encode returns a value, not a credential that expires. The only TTL in play is the token's own.</p>
+    </section>
+
+    <section class="block">
+      <h2>Why it exists</h2>
+      <p>Transit produces a ciphertext blob: longer than the input, useless in a <code>char(16)</code> column, and rejected by every validator that expects a card number or a national ID. Plenty of systems cannot accept a blob. A legacy claims system, a payment switch, a mainframe record layout, a partner's fixed-width file, a log line somebody greps — each one breaks on an arbitrary-length string. Transform exists for those places.</p>
+      <ul>
+        <li><strong>No schema change.</strong> FPE output has the same length and character set as the input, so the column, the index, the file layout and the API contract stay as they are. The migration is a code change in one write path, not a database redesign.</li>
+        <li><strong>Data stays testable and shareable.</strong> Tokenize an account number and the analytics, the support tool and the third-party vendor can still work on the token. With <code>convergent=true</code> the same input gives the same token, so joins and counts still return the right rows.</li>
+        <li><strong>Compliance scope shrinks.</strong> A token or a masked value is not cardholder data. Databases, backups and replicas that hold tokens or masked values fall out of scope, while the real value lives behind one Vault call with a policy and an audit entry on it.</li>
+        <li><strong>Masking for everyone who should not see it.</strong> Support screens, dev refreshes and logs get redacted values with no key management, because there is nothing to reverse.</li>
+        <li><strong>One place for the keys and the mapping.</strong> Keys are tied to transformations and rotate on the keyring, not in twelve services. Tokenization state can be backed up, restored, snapshotted and migrated deliberately, instead of being an undocumented table someone built themselves.</li>
+      </ul>
+      <p>The limits matter. Masking cannot be decoded at all, and tokenization only returns the value while its mapping exists, so a lost store or a deleted transformation means lost data. The docs say to back up state and set token TTLs rather than keeping tokens forever. FPE output is format-preserving, not valid: an encoded card number almost certainly fails the Luhn check, so anything that validates on write may reject it. FPE also has minimum lengths, because a short input over a small alphabet is guessable — for FF1 the input must be at least 2 characters, the alphabet size raised to the input length must reach 1,000,000, and the whole thing has to fit in <code>2^32</code>. And nothing here protects the plaintext on the wire to Vault, or stops the application from logging the value before it ever gets encoded.</p>
+    </section>
+
+    <section class="block">
+      <p class="muted">Sources: <a href="https://developer.hashicorp.com/vault/docs/secrets/transform" rel="noopener">Transform secrets engine</a>, <a href="https://developer.hashicorp.com/vault/docs/secrets/transform/tokenization" rel="noopener">Tokenization transform</a>, <a href="https://developer.hashicorp.com/vault/api-docs/secret/transform" rel="noopener">Transform secrets engine API</a> and <a href="https://developer.hashicorp.com/vault/cloud/get-started/deployment-considerations/tiers-and-features" rel="noopener">HCP Vault Dedicated tiers and features</a>.</p>
+    </section>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-kmip" aria-labelledby="subtab-eng-kmip" hidden>
     <!-- eng:kmip -->
