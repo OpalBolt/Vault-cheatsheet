@@ -2844,6 +2844,7 @@ function buildIndex() {
     const railTab = document.getElementById(panel.getAttribute("aria-labelledby"));
     items.push({
       kind: "Page", label: `${railTab.textContent.replace(/^\d+/, "")} — ${subTab.textContent.trim()}`,
+      sub: subTab.dataset.aka || "",
       go: () => { selectTab(railTab, false); selectSubTab(subTab, false); window.scrollTo({ top: 0 }); }
     });
   }
