@@ -3518,11 +3518,11 @@ vault operator generate-root -decode=&lt;encoded&gt; -otp=&lt;otp&gt;</code></pr
       <button class="subtab" role="tab" id="subtab-eng-aws" data-aka="IAM and STS credentials" aria-controls="subview-eng-aws" aria-selected="false" tabindex="-1">AWS</button>
       <button class="subtab" role="tab" id="subtab-eng-transit" data-aka="cryptography as a service, encryption as a service" aria-controls="subview-eng-transit" aria-selected="false" tabindex="-1">Transit</button>
       <button class="subtab" role="tab" id="subtab-eng-ssh" data-aka="SSH certificate authority, signed SSH keys, SSH one-time passwords" aria-controls="subview-eng-ssh" aria-selected="false" tabindex="-1">SSH</button>
-      <button class="subtab" role="tab" id="subtab-eng-gcp" data-aka="GCP" aria-controls="subview-eng-gcp" aria-selected="false" tabindex="-1">Google Cloud</button>
+      <button class="subtab" role="tab" id="subtab-eng-gcp" data-aka="Google Cloud" aria-controls="subview-eng-gcp" aria-selected="false" tabindex="-1">GCP</button>
       <button class="subtab" role="tab" id="subtab-eng-azure" aria-controls="subview-eng-azure" aria-selected="false" tabindex="-1">Azure</button>
       <button class="subtab" role="tab" id="subtab-eng-transform" data-aka="tokenization, format-preserving encryption" aria-controls="subview-eng-transform" aria-selected="false" tabindex="-1">Transform</button>
       <button class="subtab" role="tab" id="subtab-eng-kmip" data-aka="Key Management Interoperability Protocol" aria-controls="subview-eng-kmip" aria-selected="false" tabindex="-1">KMIP</button>
-      <button class="subtab" role="tab" id="subtab-eng-keymgmt" data-aka="keymgmt mount type" aria-controls="subview-eng-keymgmt" aria-selected="false" tabindex="-1">Key management</button>
+      <button class="subtab" role="tab" id="subtab-eng-keymgmt" data-aka="key management" aria-controls="subview-eng-keymgmt" aria-selected="false" tabindex="-1">Keymgmt</button>
       <button class="subtab" role="tab" id="subtab-eng-kubernetes" data-aka="k8s" aria-controls="subview-eng-kubernetes" aria-selected="false" tabindex="-1">Kubernetes</button>
       <button class="subtab" role="tab" id="subtab-eng-sync" aria-controls="subview-eng-sync" aria-selected="false" tabindex="-1">Secrets sync</button>
     </div>
@@ -4133,9 +4133,9 @@ PasswordAuthentication no</code></pre>
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-gcp" aria-labelledby="subtab-eng-gcp" hidden>
     <section class="block">
-      <h2>Google Cloud</h2>
+      <h2>GCP</h2>
       <div class="callout oss"><strong>Open source:</strong> the Google Cloud secrets engine ships in open source Vault. The docs call it an external plugin, but every Vault release bundles it, and its documentation page carries no page-level Enterprise marker. The badges sit on two groups of fields, both on <code>gcp/config</code>: <strong>plugin workload identity federation</strong> (<code>identity_token_audience</code>, <code>service_account_email</code>, <code>identity_token_ttl</code>) and <strong>schedule-based root credential rotation</strong> (<code>rotation_period</code>, <code>rotation_schedule</code>, <code>rotation_window</code>, <code>disable_automated_rotation</code>). Rolesets, static accounts and impersonated accounts carry no badge, so all three work on open source Vault. A <code>vault server -dev</code> has the engine and every path in it, but no Google Cloud project behind it: <code>vault secrets enable gcp</code> succeeds, and nothing after it works until the mount holds credentials for a real project.</div>
-      <p class="muted">Also known as: GCP, which is the mount type name.</p>
+      <p class="muted">Also known as: Google Cloud, the name the HashiCorp docs use.</p>
       <p>The Google Cloud secrets engine mints GCP credentials on demand. A client reads a path under a role, Vault calls the Google APIs with its own service account, and returns either a short-lived OAuth2 access token or a brand-new service account key. The caller never holds a credentials file of its own.</p>
       <p>A role also carries IAM bindings — a resource and the roles to grant on it — so the identity Vault hands out is scoped to exactly what the role says, and nothing more.</p>
       <pre><code>vault secrets enable gcp</code></pre>
@@ -4481,9 +4481,9 @@ vault write kmip/scope/storage/role/arrays/credential/revoke serial_number=69375
     </div>
     <div class="subview" role="tabpanel" id="subview-eng-keymgmt" aria-labelledby="subtab-eng-keymgmt" hidden>
     <section class="block">
-      <h2>Key management</h2>
+      <h2>Keymgmt</h2>
       <div class="callout ent"><strong>Enterprise/HCP only:</strong> the first paragraph of the Key Management docs page is "Key management secrets engine requires Vault Enterprise with the Advanced Data Protection (ADP) module", and the AWS KMS provider page repeats it. ADP is an add-on module on an Enterprise license, and no Community edition includes it. HCP Vault Dedicated carries the same requirement: the tiers page puts Advanced Data Protection in the Standard tier, not Development or Essentials. Open source Vault has no <code>keymgmt</code> mount type — it is not in the builtin backend list, so <code>vault secrets enable keymgmt</code> falls through to the plugin catalog, finds nothing, and fails with a plugin-not-found error along the lines of <code>plugin not found in the catalog: keymgmt</code>, mounting nothing. A <code>vault server -dev</code> from the community binary therefore cannot run a single command on this page. An Enterprise dev server with an ADP license can enable the engine and create keys, but every step from the KMS provider write onward needs real cloud credentials.</div>
-      <p class="muted">Also known as: the keymgmt mount type.</p>
+      <p class="muted">Also known as: key management, the name the HashiCorp docs use.</p>
       <p>Key Management runs the lifecycle of encryption keys that live in a cloud key service — AWS KMS, Azure Key Vault, GCP Cloud KMS. Vault generates the key, keeps the original copy, and imports a copy into the provider's key store. You rotate in one place, and the new version appears in the provider as well.</p>
       <p>The crypto happens at the provider, through its native API. Your applications call AWS KMS or Azure Key Vault exactly as they always have; Vault is not in the data path and never sees a ciphertext.</p>
       <pre><code>vault secrets enable keymgmt
